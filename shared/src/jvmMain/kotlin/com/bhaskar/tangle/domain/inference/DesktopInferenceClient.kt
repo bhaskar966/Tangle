@@ -13,32 +13,59 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
-class DesktopInferenceClient : OnDeviceInferenceClient {
-    private val defaultModelPath = System.getProperty("user.home") + "/.tangle/models/" + ModelStatus.DEFAULT_LLM_FILE
+class DesktopInferenceClient(
+    private val modelsDir: File = File(System.getProperty("user.home"), ".tangle/models")
+) : OnDeviceInferenceClient {
     private var engine: Engine? = null
     private val mutex = Mutex()
 
+    override var loadedRole: ModelRole? = null
+        private set
+    override var loadedModelPath: String? = null
+        private set
+
+    private fun validFileNames(): List<String> {
+        return modelsDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".part") }
+            ?.map { it.name }
+            .orEmpty()
+    }
+
     override val isAvailable: Boolean
-        get() = File(defaultModelPath).let { it.exists() && it.length() > 0L }
+        get() = ModelStatus.resolveLlmFileName(ModelRole.REASONING, validFileNames()) != null
 
     override suspend fun runTask(
         prompt: String,
         availableTools: List<AgentToolSpec>
+    ): InferenceResult = runTask(prompt, availableTools, ModelRole.REASONING)
+
+    override suspend fun runTask(
+        prompt: String,
+        availableTools: List<AgentToolSpec>,
+        role: ModelRole
     ): InferenceResult = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
-                if (!isAvailable) {
-                    engine?.let { runCatching { it.close() } }
-                    engine = null
-                    return@withLock InferenceResult.Unavailable("On-device model not found at $defaultModelPath")
+                val resolved = ModelStatus.resolveLlmFileName(role, validFileNames())
+                if (resolved == null) {
+                    evictUnlocked()
+                    return@withLock InferenceResult.Unavailable("On-device model not found in ${modelsDir.absolutePath}")
                 }
+                val (resolvedRole, fileName) = resolved
+                val targetFile = File(modelsDir, fileName)
 
-                val activeEngine = engine ?: Engine(
-                    EngineConfig(modelPath = defaultModelPath)
-                ).also {
-                    it.initialize()
-                    engine = it
+                val activeEngine = if (engine != null && loadedModelPath == targetFile.absolutePath) {
+                    engine!!
+                } else {
+                    evictUnlocked()
+                    Engine(EngineConfig(modelPath = targetFile.absolutePath)).also {
+                        it.initialize()
+                        engine = it
+                        loadedRole = resolvedRole
+                        loadedModelPath = targetFile.absolutePath
+                    }
                 }
 
                 val session = activeEngine.createSession(SessionConfig())
@@ -70,17 +97,17 @@ class DesktopInferenceClient : OnDeviceInferenceClient {
                                 done.complete(result)
                             }
 
-                            override fun onError(t: Throwable) {
+                            override fun onError(throwable: Throwable) {
                                 val partial = synchronized(sb) { sb.toString() }
                                 if (partial.isNotBlank()) {
                                     done.complete(partial)
                                 } else {
-                                    done.completeExceptionally(t)
+                                    done.completeExceptionally(throwable)
                                 }
                             }
                         }
                     )
-                    withTimeoutOrNull(20_000L) {
+                    withTimeoutOrNull(20_000L.milliseconds) {
                         done.await()
                     } ?: run {
                         runCatching { session.cancelProcess() }
@@ -92,11 +119,23 @@ class DesktopInferenceClient : OnDeviceInferenceClient {
 
                 InferenceResult.Success(responseText.trim(), null)
             } catch (e: Throwable) {
-                engine?.let { runCatching { it.close() } }
-                engine = null
+                evictUnlocked()
                 InferenceResult.Error(e)
             }
         }
+    }
+
+    override suspend fun evictActiveModel() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            evictUnlocked()
+        }
+    }
+
+    private fun evictUnlocked() {
+        engine?.let { runCatching { it.close() } }
+        engine = null
+        loadedRole = null
+        loadedModelPath = null
     }
 
     internal fun shouldStopGeneration(trimmed: String): Boolean {

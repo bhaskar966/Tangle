@@ -16,11 +16,12 @@ class JvmVectorEmbeddingClient : VectorEmbeddingClient {
     private val mutex = Mutex()
 
     private fun resolveEmbeddingModelFile(): File? {
-        val primary = File(modelsDir, ModelStatus.DEFAULT_EMBEDDING_FILE)
-        if (primary.exists() && primary.length() > 0L) return primary
-        val legacy = File(modelsDir, "embeddinggemma-300m.litertlm")
-        if (legacy.exists() && legacy.length() > 0L) return legacy
-        return null
+        val validNames = modelsDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".part") }
+            ?.map { it.name }
+            .orEmpty()
+        val fileName = ModelStatus.findEmbeddingFileName(validNames) ?: return null
+        return File(modelsDir, fileName)
     }
 
     override suspend fun getEmbedding(text: String): FloatArray = withContext(Dispatchers.IO) {

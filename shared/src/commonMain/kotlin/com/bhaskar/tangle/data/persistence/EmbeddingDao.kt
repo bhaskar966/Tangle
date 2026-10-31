@@ -15,4 +15,7 @@ interface EmbeddingDao {
 
     @Query("DELETE FROM embeddings WHERE itemId = :itemId")
     suspend fun deleteByItemId(itemId: String)
+
+    @Query("DELETE FROM embeddings")
+    suspend fun deleteAll()
 }

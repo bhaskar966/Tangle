@@ -4,15 +4,64 @@ import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.repository.SimilarityResult
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.sqrt
 
 class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : VectorStoreRepository {
+    private val mutex = Mutex()
+    private val cache = mutableMapOf<String, EmbeddingEntity>()
+    private var isHydrated = false
+
+    private suspend fun ensureHydratedUnlocked() {
+        if (!isHydrated) {
+            val persisted = embeddingDao.findAll()
+            cache.clear()
+            for (entity in persisted) {
+                cache[entity.itemId] = entity
+            }
+            isHydrated = true
+        }
+    }
+
     override suspend fun storeEmbedding(itemId: ItemId, vector: FloatArray, spaceId: SpaceId?) {
-        embeddingDao.insert(EmbeddingEntity(itemId.value, vector, spaceId?.value))
+        mutex.withLock {
+            ensureHydratedUnlocked()
+            val entity = EmbeddingEntity(
+                itemId = itemId.value,
+                vector = vector.copyOf(),
+                spaceId = spaceId?.value
+            )
+            cache[itemId.value] = entity
+            embeddingDao.insert(entity)
+        }
+    }
+
+    override suspend fun upsertVector(itemId: ItemId, vector: FloatArray, spaceId: SpaceId?) {
+        storeEmbedding(itemId, vector, spaceId)
+    }
+
+    override suspend fun removeVector(itemId: ItemId) {
+        mutex.withLock {
+            ensureHydratedUnlocked()
+            cache.remove(itemId.value)
+            embeddingDao.deleteByItemId(itemId.value)
+        }
+    }
+
+    override suspend fun clearAll() {
+        mutex.withLock {
+            cache.clear()
+            isHydrated = true
+            embeddingDao.deleteAll()
+        }
     }
 
     override suspend fun findSimilar(vector: FloatArray, topK: Int, threshold: Float): List<SimilarityResult> {
-        val allEmbeddings = embeddingDao.findAll()
+        val allEmbeddings = mutex.withLock {
+            ensureHydratedUnlocked()
+            cache.values.toList()
+        }
         return allEmbeddings
             .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }
             .filter { it.score >= threshold }
@@ -25,7 +74,10 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         spaceId: SpaceId,
         topK: Int
     ): List<SimilarityResult> {
-        val allEmbeddings = embeddingDao.findAll()
+        val allEmbeddings = mutex.withLock {
+            ensureHydratedUnlocked()
+            cache.values.toList()
+        }
         return allEmbeddings
             .filter { it.spaceId == spaceId.value }
             .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }

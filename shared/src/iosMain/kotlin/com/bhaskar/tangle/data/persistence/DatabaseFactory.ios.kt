@@ -3,6 +3,8 @@ package com.bhaskar.tangle.data.persistence
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
@@ -16,8 +18,10 @@ actual fun createTangleDatabase(): TangleDatabase {
         create = false,
         error = null,
     )
-    val dbPath = documentDirectory?.path + "/tangle.db"
-    return Room.databaseBuilder<TangleDatabase>(dbPath)
+    val dbPath = requireNotNull(documentDirectory?.path) + "/tangle.db"
+    return Room.databaseBuilder<TangleDatabase>(name = dbPath)
         .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.IO)
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 }

@@ -1,8 +1,6 @@
 package com.bhaskar.tangle.domain.inference
 
 import android.content.Context
-import androidx.work.CoroutineWorker
-import androidx.work.WorkerParameters
 import com.bhaskar.tangle.TangleApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,38 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-
-class ModelDownloadWorker(
-    appContext: Context,
-    workerParams: WorkerParameters
-) : CoroutineWorker(appContext, workerParams) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val urlString = inputData.getString("url") ?: return@withContext Result.failure()
-        val fileName = inputData.getString("fileName") ?: return@withContext Result.failure()
-        val outputFile = File(applicationContext.filesDir, fileName)
-        val tempFile = File(applicationContext.filesDir, "$fileName.part")
-
-        try {
-            FileOutputStream(tempFile).use { output ->
-                downloadWithKtor(
-                    url = urlString,
-                    onProgress = {},
-                    onChunk = { buffer, count -> output.write(buffer, 0, count) }
-                )
-            }
-            if (outputFile.exists()) outputFile.delete()
-            tempFile.renameTo(outputFile)
-            Result.success()
-        } catch (e: Throwable) {
-            tempFile.delete()
-            e.printStackTrace()
-            Result.failure()
-        }
-    }
-}
 
 class AndroidModelDownloader(private val context: Context) : ModelDownloader {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -56,14 +24,24 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
         refreshStatus()
     }
 
+    private fun validFileNames(): List<String> {
+        return modelsDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".part") }
+            ?.map { it.name }
+            .orEmpty()
+    }
+
     override fun refreshStatus() {
-        val llmExists = File(modelsDir, ModelStatus.DEFAULT_LLM_FILE).let { it.exists() && it.length() > 0L }
-        val embExists = (File(modelsDir, ModelStatus.DEFAULT_EMBEDDING_FILE).let { it.exists() && it.length() > 0L }) ||
-            (File(modelsDir, "embeddinggemma-300m.litertlm").let { it.exists() && it.length() > 0L })
+        val existing = validFileNames()
+        val reasoningExists = ModelStatus.findReasoningFileName(existing) != null
+        val actionExists = ModelStatus.findActionFileName(existing) != null
+        val embExists = ModelStatus.findEmbeddingFileName(existing) != null
         _status.update { current ->
             current.copy(
-                llmState = if (llmExists) ModelDownloadState.DOWNLOADED else if (current.llmState == ModelDownloadState.DOWNLOADING) ModelDownloadState.DOWNLOADING else ModelDownloadState.NOT_DOWNLOADED,
-                llmProgressPct = if (llmExists) 100 else current.llmProgressPct,
+                reasoningState = if (reasoningExists) ModelDownloadState.DOWNLOADED else if (current.reasoningState == ModelDownloadState.DOWNLOADING) ModelDownloadState.DOWNLOADING else ModelDownloadState.NOT_DOWNLOADED,
+                reasoningProgressPct = if (reasoningExists) 100 else current.reasoningProgressPct,
+                actionState = if (actionExists) ModelDownloadState.DOWNLOADED else if (current.actionState == ModelDownloadState.DOWNLOADING) ModelDownloadState.DOWNLOADING else ModelDownloadState.NOT_DOWNLOADED,
+                actionProgressPct = if (actionExists) 100 else current.actionProgressPct,
                 embeddingState = if (embExists) ModelDownloadState.DOWNLOADED else if (current.embeddingState == ModelDownloadState.DOWNLOADING) ModelDownloadState.DOWNLOADING else ModelDownloadState.NOT_DOWNLOADED,
                 embeddingProgressPct = if (embExists) 100 else current.embeddingProgressPct,
                 modelsDirectory = modelsDir.absolutePath
@@ -72,16 +50,16 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
     }
 
     override fun downloadModel(url: String, targetFileName: String) {
-        val isEmbedding = targetFileName.contains("embedding", ignoreCase = true)
+        val role = ModelStatus.roleForFileName(targetFileName)
         modelsDir.mkdirs()
         val outputFile = File(modelsDir, targetFileName)
         val tempFile = File(modelsDir, "$targetFileName.part")
 
         _status.update {
-            if (isEmbedding) {
-                it.copy(embeddingState = ModelDownloadState.DOWNLOADING, embeddingProgressPct = 0, errorMessage = null)
-            } else {
-                it.copy(llmState = ModelDownloadState.DOWNLOADING, llmProgressPct = 0, errorMessage = null)
+            when (role) {
+                ModelRole.REASONING -> it.copy(reasoningState = ModelDownloadState.DOWNLOADING, reasoningProgressPct = 0, errorMessage = null)
+                ModelRole.ACTION -> it.copy(actionState = ModelDownloadState.DOWNLOADING, actionProgressPct = 0, errorMessage = null)
+                ModelRole.EMBEDDING -> it.copy(embeddingState = ModelDownloadState.DOWNLOADING, embeddingProgressPct = 0, errorMessage = null)
             }
         }
 
@@ -92,8 +70,11 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
                         url = url,
                         onProgress = { pct ->
                             _status.update { st ->
-                                if (isEmbedding) st.copy(embeddingProgressPct = pct)
-                                else st.copy(llmProgressPct = pct)
+                                when (role) {
+                                    ModelRole.REASONING -> st.copy(reasoningProgressPct = pct)
+                                    ModelRole.ACTION -> st.copy(actionProgressPct = pct)
+                                    ModelRole.EMBEDDING -> st.copy(embeddingProgressPct = pct)
+                                }
                             }
                         },
                         onChunk = { buffer, count ->
@@ -106,20 +87,20 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
                 tempFile.renameTo(outputFile)
 
                 _status.update {
-                    if (isEmbedding) {
-                        it.copy(embeddingState = ModelDownloadState.DOWNLOADED, embeddingProgressPct = 100, errorMessage = null)
-                    } else {
-                        it.copy(llmState = ModelDownloadState.DOWNLOADED, llmProgressPct = 100, errorMessage = null)
+                    when (role) {
+                        ModelRole.REASONING -> it.copy(reasoningState = ModelDownloadState.DOWNLOADED, reasoningProgressPct = 100, errorMessage = null)
+                        ModelRole.ACTION -> it.copy(actionState = ModelDownloadState.DOWNLOADED, actionProgressPct = 100, errorMessage = null)
+                        ModelRole.EMBEDDING -> it.copy(embeddingState = ModelDownloadState.DOWNLOADED, embeddingProgressPct = 100, errorMessage = null)
                     }
                 }
             } catch (e: Throwable) {
                 tempFile.delete()
                 _status.update {
                     val msg = e.message ?: "Download failed"
-                    if (isEmbedding) {
-                        it.copy(embeddingState = ModelDownloadState.FAILED, errorMessage = msg)
-                    } else {
-                        it.copy(llmState = ModelDownloadState.FAILED, errorMessage = msg)
+                    when (role) {
+                        ModelRole.REASONING -> it.copy(reasoningState = ModelDownloadState.FAILED, errorMessage = msg)
+                        ModelRole.ACTION -> it.copy(actionState = ModelDownloadState.FAILED, errorMessage = msg)
+                        ModelRole.EMBEDDING -> it.copy(embeddingState = ModelDownloadState.FAILED, errorMessage = msg)
                     }
                 }
             }
@@ -127,17 +108,26 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
     }
 
     override fun deleteModel(targetFileName: String) {
-        val isEmbedding = targetFileName.contains("embedding", ignoreCase = true)
+        val role = ModelStatus.roleForFileName(targetFileName)
         File(modelsDir, targetFileName).delete()
         File(modelsDir, "$targetFileName.part").delete()
-        if (isEmbedding) {
-            File(modelsDir, "embeddinggemma-300m.litertlm").delete()
+        when (role) {
+            ModelRole.EMBEDDING -> {
+                File(modelsDir, ModelStatus.LEGACY_EMBEDDING_FILE).delete()
+                File(modelsDir, ModelStatus.LEGACY_EMBEDDING_SHORT_FILE).delete()
+            }
+            ModelRole.ACTION -> {
+                File(modelsDir, ModelStatus.DEFAULT_ACTION_FILE).delete()
+            }
+            ModelRole.REASONING -> {
+                ModelStatus.findReasoningFileName(validFileNames())?.let { File(modelsDir, it).delete() }
+            }
         }
         _status.update {
-            if (isEmbedding) {
-                it.copy(embeddingState = ModelDownloadState.NOT_DOWNLOADED, embeddingProgressPct = 0, errorMessage = null)
-            } else {
-                it.copy(llmState = ModelDownloadState.NOT_DOWNLOADED, llmProgressPct = 0, errorMessage = null)
+            when (role) {
+                ModelRole.REASONING -> it.copy(reasoningState = ModelDownloadState.NOT_DOWNLOADED, reasoningProgressPct = 0, errorMessage = null)
+                ModelRole.ACTION -> it.copy(actionState = ModelDownloadState.NOT_DOWNLOADED, actionProgressPct = 0, errorMessage = null)
+                ModelRole.EMBEDDING -> it.copy(embeddingState = ModelDownloadState.NOT_DOWNLOADED, embeddingProgressPct = 0, errorMessage = null)
             }
         }
         refreshStatus()

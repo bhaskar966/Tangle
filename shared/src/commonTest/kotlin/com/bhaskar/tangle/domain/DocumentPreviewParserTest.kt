@@ -8,13 +8,13 @@ import kotlin.test.assertTrue
 class DocumentPreviewParserTest {
 
     @Test
-    fun `displayFileName strips UUID prefix and keeps original filename`() {
+    fun displayFileName_strips_UUID_prefix_and_keeps_original_filename() {
         val rawPath = "/Users/test/.tangle/items/550e8400-e29b-41d4-a716-446655440000_Q3_Budget.xlsx"
         assertEquals("Q3_Budget.xlsx", DocumentPreviewParser.displayFileName(rawPath))
     }
 
     @Test
-    fun `parseDocxXml extracts readable paragraphs and table tabs`() {
+    fun parseDocxXml_extracts_readable_paragraphs_and_table_tabs() {
         val xml = """
             <w:document>
               <w:body>
@@ -29,7 +29,7 @@ class DocumentPreviewParserTest {
     }
 
     @Test
-    fun `parseXlsxXml resolves sharedStrings and inline numbers into rows`() {
+    fun parseXlsxXml_resolves_sharedStrings_and_inline_numbers_into_rows() {
         val sharedStrings = """
             <sst>
               <si><t>Expense</t></si>
@@ -59,7 +59,7 @@ class DocumentPreviewParserTest {
     }
 
     @Test
-    fun `parseCsvOrTsv splits rows and strips quotes`() {
+    fun parseCsvOrTsv_splits_rows_and_strips_quotes() {
         val csv = """
             "Service","Cost"
             "EC2","$42.10"

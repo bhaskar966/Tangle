@@ -27,11 +27,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class ProcessItemPipelineTest {
 
     @Test
-    fun `executeAndDrainPending terminates and does not infinite-loop if clustering throws`() = runBlocking {
+    fun executeAndDrainPending_terminates_and_does_not_infinite_loop_if_clustering_throws() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -72,7 +73,7 @@ class ProcessItemPipelineTest {
         )
 
         // Must complete without hanging in an infinite retry loop
-        withTimeout(3_000L) {
+        withTimeout(3_000L.milliseconds) {
             processUseCase.executeAndDrainPending(itemId)
         }
 
@@ -82,7 +83,7 @@ class ProcessItemPipelineTest {
     }
 
     @Test
-    fun `blank extraction flags item FAILED without clustering and manual caption recovers it`(): Unit = runBlocking {
+    fun blank_extraction_flags_item_FAILED_without_clustering_and_manual_caption_recovers_it(): Unit = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -121,7 +122,7 @@ class ProcessItemPipelineTest {
     }
 
     @Test
-    fun `resetClusterState allows orphaned item to be re-clustered after space deletion`() = runBlocking {
+    fun resetClusterState_allows_orphaned_item_to_be_re_clustered_after_space_deletion() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()

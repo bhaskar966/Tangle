@@ -21,7 +21,7 @@ import kotlin.test.assertNotNull
 class ClusterItemUseCaseTest {
 
     @Test
-    fun `high similarity match skips agent and auto-assigns space`() = runBlocking {
+    fun high_similarity_match_skips_agent_and_auto_assigns_space() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -44,7 +44,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `ambiguous match calls agent`() = runBlocking {
+    fun ambiguous_match_calls_agent() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -66,7 +66,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `signal extraction populates matchedSignals and derives space name`() = runBlocking {
+    fun signal_extraction_populates_matchedSignals_and_derives_space_name() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -95,7 +95,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `four sample items automatically cluster into two distinct spaces`() = runBlocking {
+    fun four_sample_items_automatically_cluster_into_two_distinct_spaces() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -138,7 +138,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `already clustered items are not enqueued or processed repeatedly`() = runBlocking {
+    fun already_clustered_items_are_not_enqueued_or_processed_repeatedly() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -178,7 +178,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `gibberish space like wedfwedf is ignored and unrelated neural embeddings are not merged`() = runBlocking {
+    fun gibberish_space_like_wedfwedf_is_ignored_and_unrelated_neural_embeddings_are_not_merged() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -237,7 +237,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun `isMeaningfulCategoryName distinguishes valid category names from gibberish`() {
+    fun isMeaningfulCategoryName_distinguishes_valid_category_names_from_gibberish() {
         val useCase = ClusterItemUseCase(
             FakeVectorStoreRepository(),
             FakeItemRepository(),

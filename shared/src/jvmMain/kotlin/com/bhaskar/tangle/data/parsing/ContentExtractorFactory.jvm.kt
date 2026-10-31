@@ -3,7 +3,7 @@ package com.bhaskar.tangle.data.parsing
 import com.bhaskar.tangle.domain.model.ContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
 import java.io.File
 
@@ -11,7 +11,7 @@ class JvmPdfExtractor : ContentExtractor {
     override suspend fun extract(rawPath: String, contentType: ContentType): ExtractedContent = withContext(Dispatchers.IO) {
         if (contentType != ContentType.PDF) return@withContext ExtractedContent(null, emptyList(), null)
         val text = try {
-            PDDocument.load(File(rawPath)).use { document ->
+            Loader.loadPDF(File(rawPath)).use { document ->
                 PDFTextStripper().getText(document).trim().takeIf { it.isNotBlank() }
             }
         } catch (e: Exception) {
@@ -27,12 +27,14 @@ class JvmContentExtractorFactory : ContentExtractorFactory {
     private val textExtractor = TextExtractor()
     private val docxExtractor = DocxExtractor()
     private val pdfExtractor = JvmPdfExtractor()
+    private val imageOcrExtractor = DesktopImageOcrExtractor()
 
     override fun getExtractor(contentType: ContentType): ContentExtractor? {
         return when (contentType) {
             ContentType.TEXT -> textExtractor
             ContentType.DOCX -> docxExtractor
             ContentType.PDF -> pdfExtractor
+            ContentType.IMAGE -> imageOcrExtractor
             else -> null
         }
     }

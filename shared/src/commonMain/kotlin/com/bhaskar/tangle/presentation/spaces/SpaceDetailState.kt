@@ -2,9 +2,13 @@ package com.bhaskar.tangle.presentation.spaces
 
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.Space
+import com.bhaskar.tangle.domain.tools.SpaceAction
 
 data class SpaceDetailState(
     val space: Space? = null,
     val items: List<Item> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val suggestedActions: List<SpaceAction> = emptyList(),
+    val isActionsLoading: Boolean = false,
+    val selectedAction: SpaceAction? = null
 )

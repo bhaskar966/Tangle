@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.data.parsing
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
@@ -10,8 +11,12 @@ import platform.Foundation.NSUTF8StringEncoding
 
 @OptIn(ExperimentalForeignApi::class)
 actual fun readTextFromFile(path: String): String {
-    val nsString = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
-    return nsString ?: ""
+    if (path.isBlank()) return ""
+    return if (NSFileManager.defaultManager.fileExistsAtPath(path)) {
+        NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null) ?: ""
+    } else {
+        path
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)

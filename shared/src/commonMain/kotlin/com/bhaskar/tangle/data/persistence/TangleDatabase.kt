@@ -1,7 +1,9 @@
 package com.bhaskar.tangle.data.persistence
 
+import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
 
 @Database(
@@ -9,8 +11,14 @@ import androidx.room.TypeConverters
     version = 1
 )
 @TypeConverters(FloatArrayConverter::class)
+@ConstructedBy(TangleDatabaseConstructor::class)
 abstract class TangleDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
     abstract fun spaceDao(): SpaceDao
     abstract fun embeddingDao(): EmbeddingDao
+}
+
+@Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
+expect object TangleDatabaseConstructor : RoomDatabaseConstructor<TangleDatabase> {
+    override fun initialize(): TangleDatabase
 }

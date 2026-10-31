@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class CaptureItemUseCaseTest {
 
     @Test
-    fun `test item is captured and saved with PENDING status`() = runBlocking {
+    fun test_item_is_captured_and_saved_with_PENDING_status() = runBlocking {
         val repo = FakeItemRepository()
         val useCase = CaptureItemUseCase(repo)
 

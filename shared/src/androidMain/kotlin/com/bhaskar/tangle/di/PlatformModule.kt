@@ -4,6 +4,7 @@ import com.bhaskar.tangle.TangleApplication
 import com.bhaskar.tangle.data.inference.AndroidInferenceClient
 import com.bhaskar.tangle.data.platform.ShareIntentHandler
 import com.bhaskar.tangle.data.platform.WorkManagerScheduler
+import com.bhaskar.tangle.domain.inference.InferenceClient
 import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.platform.ItemProcessingScheduler
@@ -17,6 +18,7 @@ actual fun platformModule(): Module = module {
         val modelPath = File(context.filesDir, ModelStatus.DEFAULT_LLM_FILE).absolutePath
         AndroidInferenceClient(modelPath)
     }
+    single<InferenceClient> { get<OnDeviceInferenceClient>() }
     single {
         val context = TangleApplication.appContext ?: throw IllegalStateException("Context not initialized")
         WorkManagerScheduler(context) { get() }

@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 class ScopedChatUseCaseTest {
 
     @Test
-    fun `scoped chat returns tool output verbatim`() = runBlocking {
+    fun scoped_chat_returns_tool_output_verbatim() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val tool = FakeAnswerFromContextTool("Answer is 42")
@@ -41,7 +41,7 @@ class ScopedChatUseCaseTest {
     }
 
     @Test
-    fun `answer tool deduplicates repeated paragraphs and truncated trailing repetition`() = runBlocking {
+    fun answer_tool_deduplicates_repeated_paragraphs_and_truncated_trailing_repetition() = runBlocking {
         val singleAnswer = "Based on your notes, you have a flight ticket to Tokyo Narita arriving on Dec 15, 2026, and a hotel booking at Shibuya Stream Hotel Tokyo from Dec 15, 2026, to Dec 2026. Your itinerary includes a JR Rail Pass for your Japan Trip."
         val repeatedRaw = buildString {
             repeat(11) {

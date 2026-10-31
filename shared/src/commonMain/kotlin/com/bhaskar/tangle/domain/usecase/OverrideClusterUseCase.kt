@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.domain.usecase
 
+import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.computeFallbackEmbedding
 import com.bhaskar.tangle.domain.model.ClusterExplanation
 import com.bhaskar.tangle.domain.model.DecisionMethod
@@ -13,7 +14,8 @@ import com.bhaskar.tangle.domain.repository.VectorStoreRepository
 class OverrideClusterUseCase(
     private val itemRepo: ItemRepository,
     private val spaceRepo: SpaceRepository? = null,
-    private val vectorStore: VectorStoreRepository? = null
+    private val vectorStore: VectorStoreRepository? = null,
+    private val vectorEmbeddingClient: VectorEmbeddingClient? = null
 ) {
     suspend fun execute(itemId: ItemId, targetSpaceId: SpaceId?) {
         val item = itemRepo.getById(itemId) ?: return
@@ -29,7 +31,12 @@ class OverrideClusterUseCase(
         )
         itemRepo.update(updatedItem)
         item.extractedText?.let { text ->
-            vectorStore?.storeEmbedding(itemId, computeFallbackEmbedding(text), targetSpaceId)
+            val embedding = try {
+                vectorEmbeddingClient?.getEmbedding(text) ?: computeFallbackEmbedding(text)
+            } catch (_: Throwable) {
+                computeFallbackEmbedding(text)
+            }
+            vectorStore?.storeEmbedding(itemId, embedding, targetSpaceId)
         }
         syncSpaceCount(oldSpaceId)
         syncSpaceCount(targetSpaceId)

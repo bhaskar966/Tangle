@@ -22,7 +22,7 @@ import kotlin.test.assertIs
 class AppModuleToolsTest {
 
     @Test
-    fun `named AgentTool bindings do not collide under Koin type erasure`() {
+    fun named_AgentTool_bindings_do_not_collide_under_Koin_type_erasure() {
         val fakeInference = object : OnDeviceInferenceClient {
             override val isAvailable: Boolean = true
             override suspend fun runTask(
@@ -51,7 +51,7 @@ class AppModuleToolsTest {
     }
 
     @Test
-    fun `real appModule resolves and executes ClusterItemUseCase and ScopedChatUseCase without ClassCastException`() = kotlinx.coroutines.runBlocking {
+    fun real_appModule_resolves_and_executes_ClusterItemUseCase_and_ScopedChatUseCase_without_ClassCastException() = kotlinx.coroutines.runBlocking {
         val fakeInference = object : OnDeviceInferenceClient {
             override val isAvailable: Boolean = true
             override suspend fun runTask(
@@ -94,7 +94,20 @@ class AppModuleToolsTest {
         kotlin.test.assertNotNull(clustered?.spaceId)
 
         // Executes AnswerFromContextTool resolved from appModule
-        val answer = scopedChatUseCase.execute("Where is the flight going?", clustered!!.spaceId!!, FloatArray(128))
+        val answer = scopedChatUseCase.execute("Where is the flight going?",
+            clustered.spaceId, FloatArray(128))
         kotlin.test.assertEquals("Tokyo Trip", answer)
+
+        // Resolves SuggestSpaceActionsTool from appModule with named("SuggestSpaceActionsTool")
+        val actionsTool = koin.get<AgentTool<com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput, com.bhaskar.tangle.domain.tools.SuggestSpaceActionsOutput>>(
+            named("SuggestSpaceActionsTool")
+        )
+        val actionsOut = actionsTool.execute(
+            com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput(
+                spaceName = "Tokyo Trip",
+                itemSnippets = listOf("Flight NH105 on Dec 15, 2026 costing $450")
+            )
+        )
+        kotlin.test.assertTrue(actionsOut.actions.isNotEmpty())
     }
 }

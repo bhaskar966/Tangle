@@ -1,12 +1,16 @@
 package com.bhaskar.tangle.domain
 
 import com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl
+import com.bhaskar.tangle.data.tools.SuggestSpaceActionsToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceToolImpl
 import com.bhaskar.tangle.data.tools.SummarizeSpaceToolImpl
 import com.bhaskar.tangle.domain.inference.InferenceResult
+import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
+import com.bhaskar.tangle.domain.tools.SpaceActionType
+import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceInput
 import com.bhaskar.tangle.domain.tools.SummarizeSpaceInput
 import kotlinx.coroutines.runBlocking
@@ -23,6 +27,7 @@ class AgentToolsValidationTest {
         override val isAvailable: Boolean = true
         var callCount: Int = 0
         var lastPrompt: String? = null
+        var lastRole: ModelRole? = null
 
         override suspend fun runTask(
             prompt: String,
@@ -30,12 +35,24 @@ class AgentToolsValidationTest {
         ): InferenceResult {
             callCount++
             lastPrompt = prompt
+            lastRole = ModelRole.REASONING
+            return resultToReturn
+        }
+
+        override suspend fun runTask(
+            prompt: String,
+            availableTools: List<AgentToolSpec>,
+            role: ModelRole
+        ): InferenceResult {
+            callCount++
+            lastPrompt = prompt
+            lastRole = role
             return resultToReturn
         }
     }
 
     @Test
-    fun `SuggestSpaceTool trims and matches candidate case-insensitively`() = runBlocking {
+    fun SuggestSpaceTool_trims_and_matches_candidate_case_insensitively() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("  japan trip  ", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -44,7 +61,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SuggestSpaceTool strips markdown prefixes and quotes`() = runBlocking {
+    fun SuggestSpaceTool_strips_markdown_prefixes_and_quotes() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("Answer: **\"Cloud Billing\"**.", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -53,7 +70,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SuggestSpaceTool rejects hallucinated or chatty responses not in candidate list`() = runBlocking {
+    fun SuggestSpaceTool_rejects_hallucinated_or_chatty_responses_not_in_candidate_list() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success("I think this note belongs in Japan Trip because of Tokyo", null)
         )
@@ -64,7 +81,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SuggestSpaceTool skips LLM call when candidate list is empty`() = runBlocking {
+    fun SuggestSpaceTool_skips_LLM_call_when_candidate_list_is_empty() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("Japan Trip", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -74,7 +91,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SuggestSpaceTool handles Unavailable and Error gracefully`() = runBlocking {
+    fun SuggestSpaceTool_handles_Unavailable_and_Error_gracefully() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Unavailable("Model not downloaded"))
         val tool = SuggestSpaceToolImpl(client)
         assertNull(tool.execute(SuggestSpaceInput("Note", listOf("Work"))).suggestedName)
@@ -84,7 +101,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SummarizeSpaceTool cleans markdown prefixes and caps word length`() = runBlocking {
+    fun SummarizeSpaceTool_cleans_markdown_prefixes_and_caps_word_length() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success("Title: **Japan Trip Flight Itinerary Extra Words**\nSecond line ignored", null)
         )
@@ -95,7 +112,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `SummarizeSpaceTool returns empty string on none or Unavailable so fallback naming activates`() = runBlocking {
+    fun SummarizeSpaceTool_returns_empty_string_on_none_or_Unavailable_so_fallback_naming_activates() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("none", null))
         val tool = SummarizeSpaceToolImpl(client)
         assertEquals("", tool.execute(SummarizeSpaceInput(listOf("Sample note"))).description)
@@ -105,7 +122,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `AnswerFromContextTool expands short follow-up question using last User turn`() = runBlocking {
+    fun AnswerFromContextTool_expands_short_follow_up_question_using_last_User_turn() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("You are flying to Tokyo Narita.", null))
         val tool = AnswerFromContextToolImpl(client)
 
@@ -127,7 +144,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `AnswerFromContextTool strips roleplay continuation markers`() = runBlocking {
+    fun AnswerFromContextTool_strips_roleplay_continuation_markers() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success(
                 "You are staying at Shibuya Stream Hotel Tokyo.\nQuestion: What is the price?\nAnswer: $200",
@@ -146,7 +163,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun `AnswerFromContextTool returns graceful snippet fallback when model is unavailable`() = runBlocking {
+    fun AnswerFromContextTool_returns_graceful_snippet_fallback_when_model_is_unavailable() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Unavailable("Model missing"))
         val tool = AnswerFromContextToolImpl(client)
 
@@ -158,5 +175,65 @@ class AgentToolsValidationTest {
         )
         assertTrue(out.answer.contains("Tokyo Narita"))
         assertTrue(out.answer.contains("Model missing"))
+    }
+
+    @Test
+    fun SuggestSpaceActionsTool_invokes_InferenceClient_with_ModelRole_ACTION_and_parses_pipe_lines() = runBlocking {
+        val client = RecordingInferenceClient(
+            InferenceResult.Success(
+                """
+                - COPY_VALUE | Copy Flight NH105 | NH105
+                2. SUM_EXPENSES | Total Trip Cost | ${'$'}630.00
+                * OPEN_LINK | Check-In Portal | https://ana.co.jp/checkin
+                """.trimIndent(),
+                null
+            )
+        )
+        val tool = SuggestSpaceActionsToolImpl(client)
+
+        val out = tool.execute(
+            SuggestSpaceActionsInput(
+                spaceName = "Japan Trip",
+                itemSnippets = listOf("ANA Flight NH105 to Tokyo Narita, cost $450.00, https://ana.co.jp/checkin")
+            )
+        )
+
+        assertEquals(ModelRole.ACTION, client.lastRole)
+        assertEquals(3, out.actions.size)
+        assertEquals(SpaceActionType.COPY_VALUE, out.actions[0].actionType)
+        assertEquals("Copy Flight NH105", out.actions[0].label)
+        assertEquals("NH105", out.actions[0].payload)
+
+        assertEquals(SpaceActionType.SUM_EXPENSES, out.actions[1].actionType)
+        assertEquals("${'$'}630.00", out.actions[1].payload)
+
+        assertEquals(SpaceActionType.OPEN_LINK, out.actions[2].actionType)
+        assertEquals("https://ana.co.jp/checkin", out.actions[2].payload)
+    }
+
+    @Test
+    fun SuggestSpaceActionsTool_falls_back_to_deterministic_regex_actions_when_model_unavailable_or_malformed() = runBlocking {
+        val client = RecordingInferenceClient(InferenceResult.Unavailable("No model"))
+        val tool = SuggestSpaceActionsToolImpl(client)
+
+        val out = tool.execute(
+            SuggestSpaceActionsInput(
+                spaceName = "Japan Trip",
+                itemSnippets = listOf(
+                    "ANA Flight NH105 arriving 2026-12-15, ticket $450.00",
+                    "Shibuya Stream Hotel booking $180.50, details at https://shibuyastream.jp/booking"
+                )
+            )
+        )
+
+        assertEquals(ModelRole.ACTION, client.lastRole)
+        assertTrue(out.actions.isNotEmpty())
+        val types = out.actions.map { it.actionType }.toSet()
+        assertTrue(SpaceActionType.SUM_EXPENSES in types)
+        assertTrue(SpaceActionType.OPEN_LINK in types)
+        assertTrue(SpaceActionType.REMINDER in types)
+
+        val sumAction = out.actions.first { it.actionType == SpaceActionType.SUM_EXPENSES }
+        assertTrue(sumAction.payload.contains("$630.50"))
     }
 }

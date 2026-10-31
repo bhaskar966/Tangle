@@ -6,6 +6,8 @@ import ai.koog.prompt.executor.clients.litert.LiteRTLLMClient
 import ai.koog.prompt.executor.clients.litert.LiteRTLLModels
 import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import com.bhaskar.tangle.domain.inference.InferenceResult
+import com.bhaskar.tangle.domain.inference.ModelRole
+import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import kotlinx.coroutines.Dispatchers
@@ -14,30 +16,64 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class AndroidInferenceClient(private val modelPath: String) : OnDeviceInferenceClient {
+class AndroidInferenceClient(modelOrDirPath: String) : OnDeviceInferenceClient {
     private val mutex = Mutex()
+    private val modelsDir: File = File(modelOrDirPath).let { f ->
+        if (f.name.endsWith(".litertlm")) f.parentFile ?: f else f
+    }
+
+    override var loadedRole: ModelRole? = null
+        private set
+    override var loadedModelPath: String? = null
+        private set
+    private var activeClient: LiteRTLLMClient? = null
+
+    private fun validFileNames(): List<String> {
+        return modelsDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".part") }
+            ?.map { it.name }
+            .orEmpty()
+    }
 
     override val isAvailable: Boolean
-        get() = File(modelPath).let { it.exists() && it.length() > 0L }
+        get() = ModelStatus.resolveLlmFileName(ModelRole.REASONING, validFileNames()) != null
 
-    override suspend fun runTask(prompt: String, availableTools: List<AgentToolSpec>): InferenceResult = withContext(Dispatchers.IO) {
+    override suspend fun runTask(
+        prompt: String,
+        availableTools: List<AgentToolSpec>
+    ): InferenceResult = runTask(prompt, availableTools, ModelRole.REASONING)
+
+    override suspend fun runTask(
+        prompt: String,
+        availableTools: List<AgentToolSpec>,
+        role: ModelRole
+    ): InferenceResult = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
-                if (!isAvailable) {
-                    return@withLock InferenceResult.Unavailable("On-device model not found at $modelPath")
+                val resolved = ModelStatus.resolveLlmFileName(role, validFileNames())
+                if (resolved == null) {
+                    evictUnlocked()
+                    return@withLock InferenceResult.Unavailable("On-device model not found in ${modelsDir.absolutePath}")
+                }
+                val (resolvedRole, fileName) = resolved
+                val targetFile = File(modelsDir, fileName)
+
+                if (activeClient == null || loadedModelPath != targetFile.absolutePath) {
+                    evictUnlocked()
+                    val model = LiteRTLLModels.FunctionGemma.copy(id = targetFile.name)
+                    val clientConfig = LiteRTClientConfig(
+                        defaultModel = model,
+                        modelsPath = targetFile.parent ?: modelsDir.absolutePath
+                    )
+                    activeClient = LiteRTLLMClient(clientConfig)
+                    loadedRole = resolvedRole
+                    loadedModelPath = targetFile.absolutePath
                 }
 
-                val file = File(modelPath)
-                val modelId = file.name
-                val parentPath = file.parent ?: ""
-
-                // Koog relies on LiteRTLLModels structure
-                val model = LiteRTLLModels.FunctionGemma.copy(id = modelId)
-                val clientConfig = LiteRTClientConfig(defaultModel = model, modelsPath = parentPath)
-                val client = LiteRTLLMClient(clientConfig)
+                val client = activeClient ?: return@withLock InferenceResult.Unavailable("LiteRT client unavailable")
+                val model = LiteRTLLModels.FunctionGemma.copy(id = targetFile.name)
                 val executor = MultiLLMPromptExecutor(client)
 
-                // Plain text prompting as per PRD Step 3.5. Avoid complex Agent ToolRegistries
                 val agent = AIAgent.builder()
                     .promptExecutor(executor)
                     .llmModel(model)
@@ -46,8 +82,22 @@ class AndroidInferenceClient(private val modelPath: String) : OnDeviceInferenceC
                 val rawText = agent.run(prompt)
                 InferenceResult.Success(rawText = rawText.trim(), toolInvocation = null)
             } catch (e: Throwable) {
+                evictUnlocked()
                 InferenceResult.Error(cause = e)
             }
         }
+    }
+
+    override suspend fun evictActiveModel() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            evictUnlocked()
+        }
+    }
+
+    private fun evictUnlocked() {
+        runCatching { (activeClient as? AutoCloseable)?.close() }
+        activeClient = null
+        loadedRole = null
+        loadedModelPath = null
     }
 }

@@ -2,6 +2,7 @@ package com.bhaskar.tangle.di
 
 import com.bhaskar.tangle.data.platform.DesktopFileIngestion
 import com.bhaskar.tangle.domain.inference.DesktopInferenceClient
+import com.bhaskar.tangle.domain.inference.InferenceClient
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.platform.ItemProcessingScheduler
@@ -29,6 +30,7 @@ class DesktopItemProcessingScheduler(
 
 actual fun platformModule(): Module = module {
     single<OnDeviceInferenceClient> { DesktopInferenceClient() }
+    single<InferenceClient> { get<OnDeviceInferenceClient>() }
     single<ItemProcessingScheduler> { DesktopItemProcessingScheduler { get() } }
     factory { DesktopFileIngestion(get(), get()) }
 }

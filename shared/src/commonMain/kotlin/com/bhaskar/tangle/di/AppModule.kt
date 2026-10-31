@@ -8,9 +8,12 @@ import com.bhaskar.tangle.data.persistence.RoomSpaceRepository
 import com.bhaskar.tangle.data.persistence.TangleDatabase
 import com.bhaskar.tangle.data.persistence.createTangleDatabase
 import com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl
+import com.bhaskar.tangle.data.tools.SuggestSpaceActionsToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceToolImpl
 import com.bhaskar.tangle.data.tools.SummarizeSpaceToolImpl
+import com.bhaskar.tangle.domain.inference.InferenceClient
 import com.bhaskar.tangle.domain.inference.ModelDownloader
+import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.getModelDownloader
 import com.bhaskar.tangle.domain.inference.getVectorEmbeddingClient
@@ -20,6 +23,8 @@ import com.bhaskar.tangle.domain.repository.VectorStoreRepository
 import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
 import com.bhaskar.tangle.domain.tools.AnswerFromContextOutput
+import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput
+import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsOutput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceOutput
 import com.bhaskar.tangle.domain.tools.SummarizeSpaceInput
@@ -59,6 +64,10 @@ val appModule = module {
     single<AgentTool<SuggestSpaceInput, SuggestSpaceOutput>>(named("suggestSpace")) { SuggestSpaceToolImpl(get()) }
     single<AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>>(named("summarizeSpace")) { SummarizeSpaceToolImpl(get()) }
     single<AgentTool<AnswerFromContextInput, AnswerFromContextOutput>>(named("answerFromContext")) { AnswerFromContextToolImpl(get()) }
+    single<AgentTool<SuggestSpaceActionsInput, SuggestSpaceActionsOutput>>(named("SuggestSpaceActionsTool")) {
+        val client = getOrNull<InferenceClient>() ?: get<OnDeviceInferenceClient>()
+        SuggestSpaceActionsToolImpl(client)
+    }
 
     // Use Cases
     factoryOf(::CaptureItemUseCase)
@@ -79,7 +88,7 @@ val appModule = module {
             answerTool = get(named("answerFromContext"))
         )
     }
-    factory { OverrideClusterUseCase(get(), get(), get()) }
+    factory { OverrideClusterUseCase(get(), get(), get(), get()) }
     factoryOf(::ExplainClusteringUseCase)
 
     // ViewModels
@@ -92,6 +101,12 @@ val appModule = module {
     factoryOf(::InboxViewModel)
     factoryOf(::SpacesViewModel)
     factory { (spaceId: com.bhaskar.tangle.domain.model.SpaceId) -> 
-        com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel(spaceId, get(), get(), get()) 
+        com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel(
+            spaceId = spaceId,
+            spaceRepo = get(),
+            itemRepo = get(),
+            overrideClusterUseCase = get(),
+            suggestSpaceActionsTool = get(named("SuggestSpaceActionsTool"))
+        )
     }
 }

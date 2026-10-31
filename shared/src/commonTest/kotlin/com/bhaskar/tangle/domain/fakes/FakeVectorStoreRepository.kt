@@ -13,6 +13,14 @@ class FakeVectorStoreRepository : VectorStoreRepository {
         embeddings[itemId] = vector to spaceId
     }
 
+    override suspend fun removeVector(itemId: ItemId) {
+        embeddings.remove(itemId)
+    }
+
+    override suspend fun clearAll() {
+        embeddings.clear()
+    }
+
     override suspend fun findSimilar(vector: FloatArray, topK: Int, threshold: Float): List<SimilarityResult> {
         return similarResultsToReturn
     }

@@ -6,7 +6,7 @@ import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.rendering.PDFRenderer
 import org.apache.pdfbox.text.PDFTextStripper
 import org.jetbrains.skia.Image
@@ -52,7 +52,7 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
             var pdfText: String? = item.extractedText
             var pageCount = 1
             runCatching {
-                PDDocument.load(file).use { doc ->
+                Loader.loadPDF(file).use { doc ->
                     pageCount = doc.numberOfPages
                     if (pageCount > 0) {
                         val renderer = PDFRenderer(doc)

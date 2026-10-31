@@ -23,6 +23,7 @@ import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainSheet
 import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel
 import com.bhaskar.tangle.presentation.inbox.InboxScreen
 import com.bhaskar.tangle.presentation.inbox.InboxViewModel
+import com.bhaskar.tangle.presentation.models.ModelSettingsDialog
 import com.bhaskar.tangle.presentation.spaces.SpaceDetailScreen
 import com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel
 import com.bhaskar.tangle.presentation.spaces.SpacesIntent
@@ -131,7 +132,8 @@ fun App(onPickFile: (() -> Unit)? = null) {
                             onChat = { navBackStack.add(Screen.Chat(screen.spaceId)) },
                             onItemLongPress = { explainingItemId = it },
                             onItemUncluster = viewModel::unclusterItem,
-                            onItemDelete = viewModel::deleteItem
+                            onItemDelete = viewModel::deleteItem,
+                            onIntent = viewModel::handleIntent
                         )
                     }
                     entry<Screen.Chat> { screen ->
@@ -197,13 +199,19 @@ fun App(onPickFile: (() -> Unit)? = null) {
             PlatformBackHandler(enabled = true) {
                 showModelDialog = false
             }
-            ModelDownloadDialog(
+            ModelSettingsDialog(
                 status = modelStatus,
-                onDownloadLlm = { url ->
+                onDownloadReasoning = { url ->
                     modelDownloader.downloadModel(url, ModelStatus.DEFAULT_LLM_FILE)
                 },
-                onDeleteLlm = {
+                onDeleteReasoning = {
                     modelDownloader.deleteModel(ModelStatus.DEFAULT_LLM_FILE)
+                },
+                onDownloadAction = { url ->
+                    modelDownloader.downloadModel(url, ModelStatus.DEFAULT_ACTION_FILE)
+                },
+                onDeleteAction = {
+                    modelDownloader.deleteModel(ModelStatus.DEFAULT_ACTION_FILE)
                 },
                 onDownloadEmbedding = { url ->
                     modelDownloader.downloadModel(url, ModelStatus.DEFAULT_EMBEDDING_FILE)
@@ -215,157 +223,6 @@ fun App(onPickFile: (() -> Unit)? = null) {
             )
         }
     }
-}
-
-@Composable
-fun ModelDownloadDialog(
-    status: ModelStatus,
-    onDownloadLlm: (String) -> Unit,
-    onDeleteLlm: () -> Unit,
-    onDownloadEmbedding: (String) -> Unit,
-    onDeleteEmbedding: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var llmUrl by remember { mutableStateOf(ModelStatus.DEFAULT_LLM_URL) }
-    var embUrl by remember { mutableStateOf(ModelStatus.DEFAULT_EMBEDDING_URL) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("On-Device AI Models") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Models are downloaded on demand only when you click Download below (never auto-downloaded or bundled).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (status.modelsDirectory.isNotBlank()) {
-                    Text(
-                        "Path: ${status.modelsDirectory}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-
-                HorizontalDivider()
-
-                // LLM Model Section
-                Text("1. Generation / Agent Model (${ModelStatus.DEFAULT_LLM_FILE})", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Status: ${status.llmState.name}" +
-                        if (status.llmState == ModelDownloadState.DOWNLOADING) " (${status.llmProgressPct}%)" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when (status.llmState) {
-                        ModelDownloadState.DOWNLOADED -> MaterialTheme.colorScheme.primary
-                        ModelDownloadState.FAILED -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                )
-                if (status.llmState == ModelDownloadState.DOWNLOADING) {
-                    LinearProgressIndicator(
-                        progress = { status.llmProgressPct / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = llmUrl,
-                    onValueChange = { llmUrl = it },
-                    label = { Text("LLM Model URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                ) {
-                    if (status.llmState == ModelDownloadState.DOWNLOADED) {
-                        OutlinedButton(
-                            onClick = onDeleteLlm,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Text("Delete Model")
-                        }
-                    }
-                    Button(
-                        onClick = { onDownloadLlm(llmUrl.trim()) },
-                        enabled = status.llmState != ModelDownloadState.DOWNLOADING && llmUrl.isNotBlank()
-                    ) {
-                        Text(
-                            when (status.llmState) {
-                                ModelDownloadState.DOWNLOADED -> "Re-Download LLM"
-                                ModelDownloadState.DOWNLOADING -> "Downloading..."
-                                else -> "Download LLM Model"
-                            }
-                        )
-                    }
-                }
-
-                HorizontalDivider()
-
-                // Embedding Model Section
-                Text("2. Optional Embedding Model (${ModelStatus.DEFAULT_EMBEDDING_FILE})", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Status: ${status.embeddingState.name}" +
-                        if (status.embeddingState == ModelDownloadState.DOWNLOADING) " (${status.embeddingProgressPct}%)" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when (status.embeddingState) {
-                        ModelDownloadState.DOWNLOADED -> MaterialTheme.colorScheme.primary
-                        ModelDownloadState.FAILED -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                )
-                if (status.embeddingState == ModelDownloadState.DOWNLOADING) {
-                    LinearProgressIndicator(
-                        progress = { status.embeddingProgressPct / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = embUrl,
-                    onValueChange = { embUrl = it },
-                    label = { Text("Embedding Model URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                ) {
-                    if (status.embeddingState == ModelDownloadState.DOWNLOADED) {
-                        OutlinedButton(
-                            onClick = onDeleteEmbedding,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Text("Delete Model")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { onDownloadEmbedding(embUrl.trim()) },
-                        enabled = status.embeddingState != ModelDownloadState.DOWNLOADING && embUrl.isNotBlank()
-                    ) {
-                        Text(
-                            when (status.embeddingState) {
-                                ModelDownloadState.DOWNLOADED -> "Re-Download Embedding"
-                                ModelDownloadState.DOWNLOADING -> "Downloading..."
-                                else -> "Download Embedding Model"
-                            }
-                        )
-                    }
-                }
-
-                status.errorMessage?.let { err ->
-                    Text(
-                        text = "Error: $err",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
 }
 
 @Composable

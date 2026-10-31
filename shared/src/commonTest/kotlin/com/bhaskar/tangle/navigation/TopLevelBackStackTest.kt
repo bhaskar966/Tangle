@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class TopLevelBackStackTest {
 
     @Test
-    fun `chat back pops to space detail then spaces then inbox without closing early`() {
+    fun chat_back_pops_to_space_detail_then_spaces_then_inbox_without_closing_early() {
         val stack = TopLevelBackStack<Screen>(Screen.Inbox)
         assertEquals(Screen.Inbox, stack.currentKey)
         assertFalse(stack.canGoBack)
