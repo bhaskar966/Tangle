@@ -1,0 +1,44 @@
+package com.bhaskar.tangle.domain.usecase
+
+import com.bhaskar.tangle.domain.inference.computeFallbackEmbedding
+import com.bhaskar.tangle.domain.model.ClusterExplanation
+import com.bhaskar.tangle.domain.model.DecisionMethod
+import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.MatchedSignal
+import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.repository.ItemRepository
+import com.bhaskar.tangle.domain.repository.SpaceRepository
+import com.bhaskar.tangle.domain.repository.VectorStoreRepository
+
+class OverrideClusterUseCase(
+    private val itemRepo: ItemRepository,
+    private val spaceRepo: SpaceRepository? = null,
+    private val vectorStore: VectorStoreRepository? = null
+) {
+    suspend fun execute(itemId: ItemId, targetSpaceId: SpaceId?) {
+        val item = itemRepo.getById(itemId) ?: return
+        val oldSpaceId = item.spaceId
+        val targetName = targetSpaceId?.let { spaceRepo?.getById(it)?.name } ?: "Unsorted"
+        val explanation = (item.clusterExplanation ?: ClusterExplanation(emptyList(), null, DecisionMethod.USER_MANUAL)).copy(
+            matchedSignals = listOf(MatchedSignal("Manual Override", "Assigned to $targetName")),
+            decisionMethod = DecisionMethod.USER_MANUAL
+        )
+        val updatedItem = item.copy(
+            spaceId = targetSpaceId,
+            clusterExplanation = explanation
+        )
+        itemRepo.update(updatedItem)
+        item.extractedText?.let { text ->
+            vectorStore?.storeEmbedding(itemId, computeFallbackEmbedding(text), targetSpaceId)
+        }
+        syncSpaceCount(oldSpaceId)
+        syncSpaceCount(targetSpaceId)
+    }
+
+    private suspend fun syncSpaceCount(spaceId: SpaceId?) {
+        if (spaceId == null || spaceRepo == null) return
+        val space = spaceRepo.getById(spaceId) ?: return
+        val count = itemRepo.getBySpaceId(spaceId).size
+        spaceRepo.update(space.copy(itemCount = count))
+    }
+}

@@ -44,6 +44,7 @@ shared/src/commonMain/kotlin/com/bhaskar/tangle/
     persistence/
     vectorstore/
     parsing/
+    network/
     inference/
     platform/
   presentation/
@@ -61,6 +62,8 @@ Add these to `gradle/libs.versions.toml` before any implementation step:
 
 ```toml
 [versions]
+koin            = "4.0.0"
+ktor            = "3.0.0"
 # Already present: agp, kotlin, composeMultiplatform, kotlinx-coroutines, etc.
 room3           = "3.0.3"
 sqlite          = "2.7.1"
@@ -73,6 +76,14 @@ koog            = "1.2.0-beta"
 kotlinx-datetime = "0.7.0"
 
 [libraries]
+koin-core               = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+koin-android            = { module = "io.insert-koin:koin-android", version.ref = "koin" }
+koin-compose            = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
+koin-compose-viewmodel  = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
+# Ktor Networking
+ktor-client-core        = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-okhttp      = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin      = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 # Room 3 KMP
 androidx-room3-runtime  = { module = "androidx.room3:room3-runtime",    version.ref = "room3" }
 androidx-room3-compiler = { module = "androidx.room3:room3-compiler",   version.ref = "room3" }
@@ -251,6 +262,22 @@ backing stores — no mocking framework needed.
 | `OverrideClusterUseCaseTest.kt` | After execute, `itemRepo.getById(id)` returns item with updated `spaceId` and `DecisionMethod.USER_MANUAL` |
 
 **Done when:** `./gradlew :shared:jvmTest` (or `:shared:commonTest` if the runner supports it) reports all tests passing. **This is the Phase 1 completion gate.**
+
+---
+
+### Step 1.7 — Dependency Injection (Koin) Setup
+
+**Files** in `shared/src/commonMain/kotlin/com/bhaskar/tangle/di/`:
+
+| File | Contents |
+|---|---|
+| `AppModule.kt` | `val appModule = module { ... }` — defines singletons for repositories, use cases, and tools. |
+| `KoinInit.kt` | `fun initKoin(appDeclaration: KoinAppDeclaration = {}) = startKoin { appDeclaration(); modules(appModule, platformModule()) }` |
+| `PlatformModule.kt` | `expect fun platformModule(): Module` — provides platform-specific implementations (e.g., Room DB builder, InferenceClient). |
+
+**Architecture rule:** Koin `module` declarations map domain interfaces to data implementations. The `actual platformModule()` in `androidMain`, `jvmMain`, and `iosMain` provide dependencies requiring platform contexts. ViewModels are injected via `koinViewModel()` in Compose.
+
+**Done when:** Koin modules compile, and `initKoin` can be called from tests.
 
 ---
 
@@ -534,7 +561,7 @@ class AndroidInferenceClient(private val modelPath: String) : OnDeviceInferenceC
 
 **Model file placement:** the `.litertlm` file is too large for the APK. Place it in Android's
 external files dir: `context.getExternalFilesDir(null)/models/mobile_actions_q8_ekv1024.litertlm`.
-Add a `ModelDownloadManager` (simple `CoroutineScope` + `OkHttp` or `DownloadManager`) that checks
+Add a `ModelDownloadManager` (simple `CoroutineScope` + **Ktor** client (`io.ktor:ktor-client-core`)) that checks
 for the file on app launch and downloads it if absent. Show a progress indicator in the UI during
 download.
 
