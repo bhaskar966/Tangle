@@ -64,6 +64,9 @@ fun InboxScreen(
                     Text("Import File")
                 }
             }
+            FilledTonalButton(onClick = { onIntent(InboxIntent.SeedDemoItems) }) {
+                Text("✨ Load Demo Dataset (8 Items)")
+            }
             OutlinedButton(onClick = { onIntent(InboxIntent.AddSampleItems) }) {
                 Text("Load Samples")
             }
@@ -106,14 +109,20 @@ fun InboxScreen(
             }
         } else if (filteredItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No items in this view.")
-                    Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    Text("No items in this view.", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Click '+ Add Note', 'Import File', or 'Load Samples' to test auto-clustering.",
+                        "Click 'Load Demo Dataset (8 Items)' to immediately test extraction, embeddings, hybrid clustering, and explainability.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Button(onClick = { onIntent(InboxIntent.SeedDemoItems) }) {
+                        Text("✨ Load Demo Dataset (8 Items)")
+                    }
                 }
             }
         } else {

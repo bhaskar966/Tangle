@@ -18,7 +18,6 @@ actual fun platformModule(): Module = module {
         val modelPath = File(context.filesDir, ModelStatus.DEFAULT_LLM_FILE).absolutePath
         AndroidInferenceClient(modelPath)
     }
-    single<InferenceClient> { get<OnDeviceInferenceClient>() }
     single {
         val context = TangleApplication.appContext ?: throw IllegalStateException("Context not initialized")
         WorkManagerScheduler(context) { get() }

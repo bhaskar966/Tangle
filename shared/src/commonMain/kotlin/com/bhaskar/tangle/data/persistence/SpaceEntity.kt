@@ -8,5 +8,6 @@ data class SpaceEntity(
     @PrimaryKey val id: String,
     val name: String,
     val createdAt: Long,
-    val itemCount: Int
+    val itemCount: Int,
+    val isUserCreated: Boolean = false
 )

@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Instant
 
-class RoomSpaceRepository(private val spaceDao: SpaceDao) : SpaceRepository {
+class RoomSpaceRepository(
+    private val spaceDao: SpaceDao,
+    private val chatDao: ChatDao? = null
+) : SpaceRepository {
     override suspend fun save(space: Space) {
         spaceDao.insert(space.toEntity())
     }
@@ -25,6 +28,7 @@ class RoomSpaceRepository(private val spaceDao: SpaceDao) : SpaceRepository {
     }
 
     override suspend fun delete(id: SpaceId) {
+        chatDao?.deleteMessagesForSpace(id.value)
         spaceDao.deleteById(id.value)
     }
 
@@ -33,7 +37,8 @@ class RoomSpaceRepository(private val spaceDao: SpaceDao) : SpaceRepository {
             id = id.value,
             name = name,
             createdAt = createdAt.toEpochMilliseconds(),
-            itemCount = itemCount
+            itemCount = itemCount,
+            isUserCreated = isUserCreated
         )
     }
 
@@ -42,7 +47,8 @@ class RoomSpaceRepository(private val spaceDao: SpaceDao) : SpaceRepository {
             id = SpaceId(id),
             name = name,
             createdAt = Instant.fromEpochMilliseconds(createdAt),
-            itemCount = itemCount
+            itemCount = itemCount,
+            isUserCreated = isUserCreated
         )
     }
 }

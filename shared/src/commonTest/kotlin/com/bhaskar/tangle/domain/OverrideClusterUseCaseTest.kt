@@ -10,6 +10,7 @@ import com.bhaskar.tangle.domain.model.DecisionMethod
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
 import com.bhaskar.tangle.domain.util.getCurrentInstant
@@ -18,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class OverrideClusterUseCaseTest {
 
@@ -82,5 +84,43 @@ class OverrideClusterUseCaseTest {
         assertNotNull(stored)
         assertContentEquals(expectedVector, stored.first)
         assertEquals(newSpaceId, stored.second)
+    }
+
+    @Test
+    fun override_marks_target_Space_as_isUserCreated() = runBlocking {
+        val itemRepo = FakeItemRepository()
+        val spaceRepo = FakeSpaceRepository()
+        val vectorStore = FakeVectorStoreRepository()
+
+        val autoSpace = Space(
+            id = SpaceId("space-auto"),
+            name = "Auto Space",
+            createdAt = getCurrentInstant(),
+            itemCount = 0,
+            isUserCreated = false
+        )
+        spaceRepo.save(autoSpace)
+
+        val item = Item(
+            id = ItemId("item-1"),
+            contentType = ContentType.TEXT,
+            rawStoragePath = "test.txt",
+            extractedText = "Krakow flight LO3923",
+            extractionStatus = ExtractionStatus.SUCCESS,
+            capturedAt = getCurrentInstant(),
+            spaceId = null,
+            clusterExplanation = null
+        )
+        itemRepo.save(item)
+
+        val useCase = OverrideClusterUseCase(itemRepo, spaceRepo, vectorStore)
+        useCase.execute(item.id, autoSpace.id)
+
+        val updatedSpace = spaceRepo.getById(autoSpace.id)!!
+        assertTrue(updatedSpace.isUserCreated)
+        assertEquals(1, updatedSpace.itemCount)
+
+        val updatedItem = itemRepo.getById(item.id)!!
+        assertEquals(DecisionMethod.USER_MANUAL, updatedItem.clusterExplanation?.decisionMethod)
     }
 }

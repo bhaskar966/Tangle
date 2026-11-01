@@ -38,14 +38,19 @@ class OverrideClusterUseCase(
             }
             vectorStore?.storeEmbedding(itemId, embedding, targetSpaceId)
         }
-        syncSpaceCount(oldSpaceId)
-        syncSpaceCount(targetSpaceId)
+        syncSpaceCount(oldSpaceId, markUserCreated = false)
+        syncSpaceCount(targetSpaceId, markUserCreated = true)
     }
 
-    private suspend fun syncSpaceCount(spaceId: SpaceId?) {
+    private suspend fun syncSpaceCount(spaceId: SpaceId?, markUserCreated: Boolean) {
         if (spaceId == null || spaceRepo == null) return
         val space = spaceRepo.getById(spaceId) ?: return
         val count = itemRepo.getBySpaceId(spaceId).size
-        spaceRepo.update(space.copy(itemCount = count))
+        spaceRepo.update(
+            space.copy(
+                itemCount = count,
+                isUserCreated = space.isUserCreated || markUserCreated
+            )
+        )
     }
 }

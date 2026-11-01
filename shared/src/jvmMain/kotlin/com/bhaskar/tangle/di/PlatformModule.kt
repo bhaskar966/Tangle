@@ -2,7 +2,8 @@ package com.bhaskar.tangle.di
 
 import com.bhaskar.tangle.data.platform.DesktopFileIngestion
 import com.bhaskar.tangle.domain.inference.DesktopInferenceClient
-import com.bhaskar.tangle.domain.inference.InferenceClient
+import com.bhaskar.tangle.domain.inference.DesktopLanInferenceServer
+import com.bhaskar.tangle.domain.inference.DesktopLanServerBridge
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.platform.ItemProcessingScheduler
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 class DesktopItemProcessingScheduler(
@@ -30,7 +32,13 @@ class DesktopItemProcessingScheduler(
 
 actual fun platformModule(): Module = module {
     single<OnDeviceInferenceClient> { DesktopInferenceClient() }
-    single<InferenceClient> { get<OnDeviceInferenceClient>() }
+    single<DesktopLanServerBridge> {
+        DesktopLanInferenceServer(
+            desktopInferenceClient = get(),
+            desktopEmbeddingClient = get(named("localEmbeddingClient")),
+            modelDownloader = get()
+        )
+    }
     single<ItemProcessingScheduler> { DesktopItemProcessingScheduler { get() } }
     factory { DesktopFileIngestion(get(), get()) }
 }

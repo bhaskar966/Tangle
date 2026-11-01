@@ -62,7 +62,8 @@ class SpacesViewModel(
                     id = SpaceId(Uuid.random().toString()),
                     name = trimmed,
                     createdAt = getCurrentInstant(),
-                    itemCount = 0
+                    itemCount = 0,
+                    isUserCreated = true
                 )
             )
         }

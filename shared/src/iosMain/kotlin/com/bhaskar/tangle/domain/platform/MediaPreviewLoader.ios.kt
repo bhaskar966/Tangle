@@ -2,6 +2,7 @@ package com.bhaskar.tangle.domain.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.bhaskar.tangle.data.parsing.IosZipReader
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -51,6 +52,18 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
                 subtitle = "$subtitle • ${rows.size} row(s)",
                 tableRows = rows,
                 textContent = if (rows.isEmpty()) raw else null
+            )
+        }
+
+        exists && (item.contentType == ContentType.DOCX || ext in setOf("docx", "xlsx")) -> {
+            val parsed = runCatching { IosZipReader.extractDocxOrXlsx(path) }.getOrNull()
+            val rows = parsed?.tableRows.orEmpty()
+            val docText = parsed?.text
+            MediaPreviewData(
+                title = title,
+                subtitle = if (rows.isNotEmpty()) "$subtitle • ${rows.size} row(s)" else subtitle,
+                tableRows = rows,
+                textContent = if (rows.isEmpty()) (docText ?: item.extractedText ?: "Unable to preview document.") else null
             )
         }
 

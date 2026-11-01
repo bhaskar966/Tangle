@@ -84,9 +84,19 @@ class IosImageOcrExtractor : ContentExtractor {
     }
 }
 
+class IosDocxExtractor : ContentExtractor {
+    override suspend fun extract(rawPath: String, contentType: ContentType): ExtractedContent = withContext(Dispatchers.Default) {
+        if (contentType != ContentType.DOCX) return@withContext ExtractedContent(null, emptyList(), null)
+        val parsed = runCatching { IosZipReader.extractDocxOrXlsx(rawPath).text }.getOrNull()
+        val signals = if (!parsed.isNullOrBlank()) extractSignalsFromText(parsed) else emptyList()
+        ExtractedContent(parsed, signals, null)
+    }
+}
+
 class IosContentExtractorFactory : ContentExtractorFactory {
     private val textExtractor = IosTextExtractor()
     private val pdfExtractor = IosPdfExtractor()
+    private val docxExtractor = IosDocxExtractor()
     private val imageOcrExtractor = IosImageOcrExtractor()
 
     override fun getExtractor(contentType: ContentType): ContentExtractor? {
@@ -94,7 +104,7 @@ class IosContentExtractorFactory : ContentExtractorFactory {
             ContentType.TEXT -> textExtractor
             ContentType.PDF -> pdfExtractor
             ContentType.IMAGE -> imageOcrExtractor
-            ContentType.DOCX -> textExtractor
+            ContentType.DOCX -> docxExtractor
             else -> null
         }
     }

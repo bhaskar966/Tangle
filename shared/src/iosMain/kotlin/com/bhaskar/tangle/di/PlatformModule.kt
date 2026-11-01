@@ -31,7 +31,6 @@ class IosItemProcessingScheduler(
 
 actual fun platformModule(): Module = module {
     single<OnDeviceInferenceClient> { IosInferenceClient() }
-    single<InferenceClient> { get<OnDeviceInferenceClient>() }
     single<ItemProcessingScheduler> { IosItemProcessingScheduler { get() } }
     single { IosFileIngestor(get(), get()) }
     single<FileIngestor> { get<IosFileIngestor>() }

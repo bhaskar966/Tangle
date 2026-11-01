@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bhaskar.tangle.data.parsing.writeTextToNewFile
 import com.bhaskar.tangle.domain.model.ContentType
+import com.bhaskar.tangle.domain.model.DecisionMethod
+import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
@@ -42,6 +44,7 @@ class InboxViewModel(
             is InboxIntent.Load -> loadData()
             is InboxIntent.AddNote -> addNote(intent.text)
             is InboxIntent.AddSampleItems -> addSamples()
+            is InboxIntent.SeedDemoItems -> seedDemoItems()
             is InboxIntent.ReclusterAll -> reclusterAll()
             is InboxIntent.CaptionItem -> captionItem(intent.id, intent.caption)
             is InboxIntent.MoveItem -> moveItem(intent.id, intent.targetSpaceId)
@@ -95,25 +98,55 @@ class InboxViewModel(
         }
     }
 
-    private fun reclusterAll() {
+    private fun seedDemoItems() {
         viewModelScope.launch {
-            val allItems = _state.value.items
-            for (item in allItems) {
-                processItemUseCase.resetClusterState(item.id)
-                itemRepo.update(item.copy(spaceId = null, clusterExplanation = null))
-            }
-            for (sp in _state.value.spaces) {
-                if (sp.itemCount > 0 || !isUserKeepSpace(sp.name)) {
-                    spaceRepo.delete(sp.id)
-                }
-            }
-            for (item in allItems) {
+            for (demoItem in DEMO_DATASET_ITEMS) {
+                val path = writeTextToNewFile(demoItem)
+                val item = captureItemUseCase.execute(ContentType.TEXT, path)
                 itemProcessingScheduler.scheduleItemProcessing(item.id)
             }
         }
     }
 
-    private fun isUserKeepSpace(name: String): Boolean = false
+    private fun reclusterAll() {
+        viewModelScope.launch {
+            val allItems = _state.value.items
+            val allSpaces = _state.value.spaces
+            val manualSpaceIds = allItems
+                .filter { it.clusterExplanation?.decisionMethod == DecisionMethod.USER_MANUAL && it.spaceId != null }
+                .mapNotNull { it.spaceId }
+                .toSet()
+
+            val itemsToRecluster = mutableListOf<Item>()
+            for (item in allItems) {
+                if (item.clusterExplanation?.decisionMethod == DecisionMethod.USER_MANUAL && item.spaceId != null) {
+                    continue
+                }
+                processItemUseCase.resetClusterState(item.id)
+                itemRepo.update(item.copy(spaceId = null, clusterExplanation = null))
+                itemsToRecluster.add(item)
+            }
+
+            for (sp in allSpaces) {
+                if (isUserKeepSpace(sp, manualSpaceIds)) {
+                    val remainingManualCount = allItems.count {
+                        it.spaceId == sp.id && it.clusterExplanation?.decisionMethod == DecisionMethod.USER_MANUAL
+                    }
+                    spaceRepo.update(sp.copy(itemCount = remainingManualCount, isUserCreated = true))
+                } else {
+                    spaceRepo.delete(sp.id)
+                }
+            }
+
+            for (item in itemsToRecluster) {
+                itemProcessingScheduler.scheduleItemProcessing(item.id)
+            }
+        }
+    }
+
+    internal fun isUserKeepSpace(space: Space, manualSpaceIds: Set<SpaceId> = emptySet()): Boolean {
+        return space.isUserCreated || space.id in manualSpaceIds
+    }
 
     private fun captionItem(id: ItemId, caption: String) {
         viewModelScope.launch {
@@ -135,7 +168,8 @@ class InboxViewModel(
                 id = SpaceId(Uuid.random().toString()),
                 name = name,
                 createdAt = getCurrentInstant(),
-                itemCount = 0
+                itemCount = 0,
+                isUserCreated = true
             )
             spaceRepo.save(newSpace)
             overrideClusterUseCase.execute(id, newSpace.id)
@@ -155,5 +189,18 @@ class InboxViewModel(
                 }
             }
         }
+    }
+
+    companion object {
+        val DEMO_DATASET_ITEMS: List<String> = listOf(
+            "Flight Confirmation: LOT Polish Airlines LO3923 to Kraków (KRK) on 2027-05-19. Booking PNR: KC2027X. Seat 14A. Gate closes at 08:15.",
+            "Hotel Receipt: Hotel Stary Kraków, Stare Miasto. Check-in: 2027-05-19, Check-out: 2027-05-23. Total Paid: $640.00. Confirmation #STARY884.",
+            "KotlinConf 2027 Kraków Checklist: Prepare 3-minute demo video, test LiteRT-LM on-device inference on Android & iOS, bring USB-C HDMI adapter before May 19, 2027.",
+            "Invoice #INV-9021 from Hetzner Cloud Services on 2026-10-28. Dedicated GPU Runner & Storage. Total Amount: $74.50. Paid via Visa.",
+            "Apple Developer Program Renewal Receipt on 2026-10-28. Annual Membership Fee: $99.00. Order ID: MK992014.",
+            "Keychron Q1 Pro Wireless Custom Mechanical Keyboard receipt. Order #KC-4410. Total: $199.00. Warranty registration link: https://www.keychron.com",
+            "Architecture Note: Tangle uses a 3-model LiteRT-LM cascade with Gemma Reasoning, FunctionGemma 270M for actions, and EmbeddingGemma for cosine similarity in SQLite.",
+            "Benchmarking Note: Koog strict JSON tool parsers often fail on 270M parameter models. Constrained plain-text emission with deterministic Kotlin validation achieves 100% reliability."
+        )
     }
 }

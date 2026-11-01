@@ -7,6 +7,7 @@ sealed interface InboxIntent {
     object Load : InboxIntent
     data class AddNote(val text: String) : InboxIntent
     object AddSampleItems : InboxIntent
+    data object SeedDemoItems : InboxIntent
     object ReclusterAll : InboxIntent
     data class CaptionItem(val id: ItemId, val caption: String) : InboxIntent
     data class MoveItem(val id: ItemId, val targetSpaceId: SpaceId?) : InboxIntent

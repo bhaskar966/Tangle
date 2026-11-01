@@ -14,6 +14,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.domain.inference.LanConnectionState
 import com.bhaskar.tangle.domain.inference.ModelDownloadState
 import com.bhaskar.tangle.domain.inference.ModelStatus
 
@@ -36,11 +38,18 @@ fun ModelSettingsDialog(
     onDeleteAction: () -> Unit,
     onDownloadEmbedding: (String) -> Unit,
     onDeleteEmbedding: () -> Unit,
+    lanState: LanConnectionState = LanConnectionState(),
+    isDesktopServerSupported: Boolean = false,
+    onToggleDesktopServer: (Boolean) -> Unit = {},
+    onToggleRemoteLan: (Boolean) -> Unit = {},
+    onUpdateRemoteIp: (String) -> Unit = {},
+    onPingRemoteHost: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var reasoningUrl by remember { mutableStateOf(ModelStatus.DEFAULT_LLM_URL) }
     var actionUrl by remember { mutableStateOf(ModelStatus.DEFAULT_ACTION_URL) }
     var embUrl by remember { mutableStateOf(ModelStatus.DEFAULT_EMBEDDING_URL) }
+    var remoteIpText by remember(lanState.remoteHostIp) { mutableStateOf(lanState.remoteHostIp) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -110,6 +119,112 @@ fun ModelSettingsDialog(
                     onDelete = onDeleteEmbedding,
                     primaryButton = false
                 )
+
+                HorizontalDivider()
+
+                Text("Local Network (LAN) AI Bridge", style = MaterialTheme.typography.titleSmall)
+
+                if (isDesktopServerSupported) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Host LAN AI Server (Port ${lanState.remotePort})",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = if (lanState.desktopServerRunning) {
+                                    "Active at http://${lanState.desktopLocalIp}:${lanState.remotePort}"
+                                } else {
+                                    "Expose desktop LiteRT-LM models to mobile devices on LAN"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (lanState.desktopServerRunning) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Switch(
+                            checked = lanState.desktopServerRunning,
+                            onCheckedChange = onToggleDesktopServer
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Use Remote Desktop LAN Host", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Route prompts & embeddings to PC over LAN, with automatic on-device fallback",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = lanState.remoteEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateRemoteIp(remoteIpText)
+                            onToggleRemoteLan(enabled)
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = remoteIpText,
+                    onValueChange = {
+                        remoteIpText = it
+                        onUpdateRemoteIp(it)
+                    },
+                    label = { Text("Desktop Host LAN IP (Port ${lanState.remotePort})") },
+                    placeholder = { Text("e.g. 192.168.1.42") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val hostInfo = lanState.connectedHostInfo
+                    val statusLabel = when {
+                        hostInfo != null && lanState.lastPingLatencyMs != null ->
+                            "Connected to ${hostInfo.hostName} • ${lanState.lastPingLatencyMs}ms"
+                        !lanState.connectionError.isNullOrBlank() ->
+                            "Fallback: On-Device (${lanState.connectionError})"
+                        lanState.remoteEnabled && remoteIpText.isNotBlank() ->
+                            "Target: http://${remoteIpText.trim()}:${lanState.remotePort}"
+                        else -> "Fallback: On-Device"
+                    }
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hostInfo != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateRemoteIp(remoteIpText)
+                            onPingRemoteHost()
+                        },
+                        enabled = remoteIpText.isNotBlank()
+                    ) {
+                        Text("Test Ping")
+                    }
+                }
 
                 status.errorMessage?.let { err ->
                     Text(

@@ -11,10 +11,14 @@ import com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceActionsToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceToolImpl
 import com.bhaskar.tangle.data.tools.SummarizeSpaceToolImpl
+import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
+import com.bhaskar.tangle.domain.inference.CompositeVectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.InferenceClient
+import com.bhaskar.tangle.domain.inference.LanInferenceController
 import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
+import com.bhaskar.tangle.domain.inference.createLanHttpClient
 import com.bhaskar.tangle.domain.inference.getModelDownloader
 import com.bhaskar.tangle.domain.inference.getVectorEmbeddingClient
 import com.bhaskar.tangle.domain.repository.ItemRepository
@@ -49,24 +53,47 @@ val appModule = module {
     single { get<TangleDatabase>().itemDao() }
     single { get<TangleDatabase>().spaceDao() }
     single { get<TangleDatabase>().embeddingDao() }
+    single { get<TangleDatabase>().chatDao() }
 
     // Repositories
     single<ItemRepository> { RoomItemRepository(get()) }
-    single<SpaceRepository> { RoomSpaceRepository(get()) }
+    single<SpaceRepository> { RoomSpaceRepository(get(), getOrNull()) }
     single<VectorStoreRepository> { InMemoryVectorStoreRepository(get()) }
 
-    // Parsing & Inference Clients (Expect/Actual singletons)
+    // Parsing & Inference Clients (Expect/Actual singletons + Composite LAN Bridge)
     single<ContentExtractorFactory> { createContentExtractorFactory() }
-    single<VectorEmbeddingClient> { getVectorEmbeddingClient() }
     single<ModelDownloader> { getModelDownloader() }
+    single { createLanHttpClient() }
+    single { LanInferenceController(httpClient = get(), serverBridge = getOrNull()) }
+    single<VectorEmbeddingClient>(named("localEmbeddingClient")) { getVectorEmbeddingClient() }
+    single<VectorEmbeddingClient> {
+        CompositeVectorEmbeddingClient(
+            localClient = get(named("localEmbeddingClient")),
+            lanController = get(),
+            httpClient = get()
+        )
+    }
+    single {
+        CompositeInferenceClient(
+            localClient = get<OnDeviceInferenceClient>(),
+            lanController = get(),
+            httpClient = get()
+        )
+    }
+    single<InferenceClient> { get<CompositeInferenceClient>() }
 
     // Tools (named qualifiers prevent Koin generic type erasure collisions)
-    single<AgentTool<SuggestSpaceInput, SuggestSpaceOutput>>(named("suggestSpace")) { SuggestSpaceToolImpl(get()) }
-    single<AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>>(named("summarizeSpace")) { SummarizeSpaceToolImpl(get()) }
-    single<AgentTool<AnswerFromContextInput, AnswerFromContextOutput>>(named("answerFromContext")) { AnswerFromContextToolImpl(get()) }
+    single<AgentTool<SuggestSpaceInput, SuggestSpaceOutput>>(named("suggestSpace")) {
+        SuggestSpaceToolImpl(get<CompositeInferenceClient>())
+    }
+    single<AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>>(named("summarizeSpace")) {
+        SummarizeSpaceToolImpl(get<CompositeInferenceClient>())
+    }
+    single<AgentTool<AnswerFromContextInput, AnswerFromContextOutput>>(named("answerFromContext")) {
+        AnswerFromContextToolImpl(get<CompositeInferenceClient>())
+    }
     single<AgentTool<SuggestSpaceActionsInput, SuggestSpaceActionsOutput>>(named("SuggestSpaceActionsTool")) {
-        val client = getOrNull<InferenceClient>() ?: get<OnDeviceInferenceClient>()
-        SuggestSpaceActionsToolImpl(client)
+        SuggestSpaceActionsToolImpl(get<InferenceClient>())
     }
 
     // Use Cases
@@ -93,7 +120,7 @@ val appModule = module {
 
     // ViewModels
     factory { (spaceId: com.bhaskar.tangle.domain.model.SpaceId) -> 
-        com.bhaskar.tangle.presentation.chat.ChatViewModel(spaceId, get(), get()) 
+        com.bhaskar.tangle.presentation.chat.ChatViewModel(spaceId, get(), get(), getOrNull()) 
     }
     factory { (itemId: com.bhaskar.tangle.domain.model.ItemId) -> 
         com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel(itemId, get()) 

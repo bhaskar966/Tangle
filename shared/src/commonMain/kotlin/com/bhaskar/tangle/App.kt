@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
+import com.bhaskar.tangle.domain.inference.InferenceTelemetryState
+import com.bhaskar.tangle.domain.inference.LanInferenceController
 import com.bhaskar.tangle.domain.inference.ModelDownloadState
 import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.inference.ModelStatus
@@ -13,6 +16,7 @@ import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.usecase.ClusteringProgress
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
+import kotlinx.coroutines.launch
 import com.bhaskar.tangle.navigation.NavDisplay
 import com.bhaskar.tangle.navigation.PlatformBackHandler
 import com.bhaskar.tangle.navigation.TopLevelBackStack
@@ -50,6 +54,11 @@ fun App(onPickFile: (() -> Unit)? = null) {
 
         val modelDownloader = koinInject<ModelDownloader>()
         val modelStatus by modelDownloader.status.collectAsState()
+        val lanController = koinInject<LanInferenceController>()
+        val lanState by lanController.state.collectAsState()
+        val compositeClient = koinInject<CompositeInferenceClient>()
+        val telemetry by compositeClient.telemetry.collectAsState()
+        val coroutineScope = rememberCoroutineScope()
         val processItemUseCase = koinInject<ProcessItemUseCase>()
         val clusteringProgress by processItemUseCase.clusteringProgress.collectAsState()
 
@@ -57,6 +66,22 @@ fun App(onPickFile: (() -> Unit)? = null) {
         val isTopLevel = currentKey is Screen.Inbox || currentKey is Screen.Spaces
 
         Scaffold(
+            topBar = {
+                if (isTopLevel) {
+                    AiTelemetryStatusBar(
+                        telemetry = telemetry,
+                        onOpenSettings = {
+                            modelDownloader.refreshStatus()
+                            showModelDialog = true
+                        },
+                        onEvictModel = {
+                            coroutineScope.launch {
+                                compositeClient.evictActiveModel()
+                            }
+                        }
+                    )
+                }
+            },
             bottomBar = {
                 Column {
                     if (clusteringProgress.isClustering) {
@@ -219,8 +244,81 @@ fun App(onPickFile: (() -> Unit)? = null) {
                 onDeleteEmbedding = {
                     modelDownloader.deleteModel(ModelStatus.DEFAULT_EMBEDDING_FILE)
                 },
+                lanState = lanState,
+                isDesktopServerSupported = lanController.isDesktopServerSupported,
+                onToggleDesktopServer = { enabled ->
+                    lanController.setDesktopServerEnabled(enabled)
+                },
+                onToggleRemoteLan = { enabled ->
+                    lanController.setRemoteEnabled(enabled)
+                    compositeClient.refreshTelemetry()
+                },
+                onUpdateRemoteIp = { ip ->
+                    lanController.updateRemoteEndpoint(ip)
+                    compositeClient.refreshTelemetry()
+                },
+                onPingRemoteHost = {
+                    coroutineScope.launch {
+                        lanController.pingRemoteHost()
+                        compositeClient.refreshTelemetry()
+                    }
+                },
                 onDismiss = { showModelDialog = false }
             )
+        }
+    }
+}
+
+@Composable
+fun AiTelemetryStatusBar(
+    telemetry: InferenceTelemetryState,
+    onOpenSettings: () -> Unit,
+    onEvictModel: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                val roleBadge = telemetry.residentRole?.name ?: "IDLE"
+                Text(
+                    text = "🧠 ${telemetry.activeBackend} • RAM: $roleBadge • ${telemetry.lastTaskSummary}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (telemetry.residentRole != null) {
+                    TextButton(
+                        onClick = onEvictModel,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Evict RAM", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                TextButton(
+                    onClick = onOpenSettings,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("Cascade & LAN", style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
 }
