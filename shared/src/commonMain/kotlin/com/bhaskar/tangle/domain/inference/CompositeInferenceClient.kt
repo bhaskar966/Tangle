@@ -1,6 +1,8 @@
 package com.bhaskar.tangle.domain.inference
 
+import com.bhaskar.tangle.data.network.PeerNetworkTransport
 import com.bhaskar.tangle.domain.model.AgentToolSpec
+import com.bhaskar.tangle.domain.network.PeerNetworkController
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,10 +20,26 @@ data class InferenceTelemetryState(
 
 class CompositeInferenceClient(
     private val localClient: OnDeviceInferenceClient,
-    private val lanController: LanInferenceController,
+    private val lanController: LanInferenceController? = null,
     private val httpClient: HttpClient = createLanHttpClient(),
-    private val transport: LanRemoteTransport = lanController.transport
+    private val transport: LanRemoteTransport? = lanController?.transport,
+    private val peerController: PeerNetworkController? = null,
+    private val peerTransport: PeerNetworkTransport? = peerController?.transport
 ) : OnDeviceInferenceClient {
+
+    constructor(
+        localClient: OnDeviceInferenceClient,
+        peerController: PeerNetworkController,
+        httpClient: HttpClient = createLanHttpClient(),
+        peerTransport: PeerNetworkTransport = peerController.transport
+    ) : this(
+        localClient = localClient,
+        lanController = null,
+        httpClient = httpClient,
+        transport = null,
+        peerController = peerController,
+        peerTransport = peerTransport
+    )
 
     private val _telemetry = MutableStateFlow(
         InferenceTelemetryState(
@@ -33,10 +51,7 @@ class CompositeInferenceClient(
     val telemetry: StateFlow<InferenceTelemetryState> = _telemetry.asStateFlow()
 
     override val isAvailable: Boolean
-        get() {
-            val lan = lanController.state.value
-            return (lan.remoteEnabled && lan.remoteHostIp.isNotBlank()) || localClient.isAvailable
-        }
+        get() = isRemoteActive() || localClient.isAvailable
 
     override val loadedRole: ModelRole?
         get() = localClient.loadedRole
@@ -58,10 +73,9 @@ class CompositeInferenceClient(
         val remoteText = tryRemoteGenerate(prompt, role)
         if (!remoteText.isNullOrBlank()) {
             val elapsedMs = mark.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
-            val host = lanController.state.value.remoteHostIp.trim()
             _telemetry.update {
                 it.copy(
-                    activeBackend = "LAN Host ($host)",
+                    activeBackend = currentBackendName(),
                     residentRole = role,
                     lastTaskSummary = "${role.name} • ${elapsedMs}ms"
                 )
@@ -99,10 +113,9 @@ class CompositeInferenceClient(
         val remoteText = tryRemoteGenerate(prompt, role)
         if (!remoteText.isNullOrBlank()) {
             val elapsedMs = mark.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
-            val host = lanController.state.value.remoteHostIp.trim()
             _telemetry.update {
                 it.copy(
-                    activeBackend = "LAN Host ($host)",
+                    activeBackend = currentBackendName(),
                     residentRole = role,
                     lastTaskSummary = "${role.name} • ${elapsedMs}ms"
                 )
@@ -136,30 +149,78 @@ class CompositeInferenceClient(
         }
     }
 
-    private fun currentBackendName(): String {
-        val lan = lanController.state.value
-        val host = lan.remoteHostIp.trim()
-        return if (lan.remoteEnabled && host.isNotBlank()) {
-            "LAN Host ($host)"
-        } else {
-            "On-Device LiteRT-LM"
+    private fun isRemoteActive(): Boolean {
+        val peer = peerController?.state?.value
+        if (peer != null) {
+            val host = peer.remoteHostIp.trim()
+            val canHost = peer.connectedPeer?.isHostingAi != false
+            if (peer.useRemoteAi && host.isNotBlank() && canHost) return true
         }
+        val lan = lanController?.state?.value
+        if (lan != null) {
+            return lan.remoteEnabled && lan.remoteHostIp.isNotBlank()
+        }
+        return false
+    }
+
+    private fun currentBackendName(): String {
+        val peer = peerController?.state?.value
+        if (peer != null) {
+            val host = peer.remoteHostIp.trim()
+            val canHost = peer.connectedPeer?.isHostingAi != false
+            if (peer.useRemoteAi && host.isNotBlank() && canHost) {
+                val label = peer.connectedPeer?.deviceName ?: host
+                return "Peer AI ($label)"
+            }
+        }
+        val lan = lanController?.state?.value
+        if (lan != null) {
+            val host = lan.remoteHostIp.trim()
+            if (lan.remoteEnabled && host.isNotBlank()) {
+                return "LAN Host ($host)"
+            }
+        }
+        return "On-Device LiteRT-LM"
     }
 
     private suspend fun tryRemoteGenerate(prompt: String, role: ModelRole): String? {
-        val lan = lanController.state.value
-        val host = lan.remoteHostIp.trim()
-        if (!lan.remoteEnabled || host.isBlank()) return null
-
-        return runCatching {
-            withTimeout(25_000L.milliseconds) {
-                val response = transport.generate(
-                    host = host,
-                    port = lan.remotePort,
-                    request = LanGenerateRequest(prompt = prompt, role = role.name)
-                )
-                response.text.trim().takeIf { it.isNotBlank() }
+        val peer = peerController?.state?.value
+        val activePeerTransport = peerTransport
+        if (peer != null && activePeerTransport != null) {
+            val host = peer.remoteHostIp.trim()
+            val canHost = peer.connectedPeer?.isHostingAi != false
+            if (peer.useRemoteAi && host.isNotBlank() && canHost) {
+                val text = runCatching {
+                    withTimeout(25_000L.milliseconds) {
+                        val response = activePeerTransport.generateAi(
+                            host = host,
+                            port = peer.remotePort,
+                            request = LanGenerateRequest(prompt = prompt, role = role.name)
+                        )
+                        response.text.trim().takeIf { it.isNotBlank() }
+                    }
+                }.getOrNull()
+                if (text != null) return text
             }
-        }.getOrNull()
+        }
+
+        val lan = lanController?.state?.value
+        val activeLanTransport = transport
+        if (lan != null && activeLanTransport != null) {
+            val host = lan.remoteHostIp.trim()
+            if (lan.remoteEnabled && host.isNotBlank()) {
+                return runCatching {
+                    withTimeout(25_000L.milliseconds) {
+                        val response = activeLanTransport.generate(
+                            host = host,
+                            port = lan.remotePort,
+                            request = LanGenerateRequest(prompt = prompt, role = role.name)
+                        )
+                        response.text.trim().takeIf { it.isNotBlank() }
+                    }
+                }.getOrNull()
+            }
+        }
+        return null
     }
 }

@@ -1,7 +1,10 @@
 package com.bhaskar.tangle.di
 
+import com.bhaskar.tangle.data.network.KtorPeerNetworkTransport
+import com.bhaskar.tangle.data.network.PeerNetworkTransport
 import com.bhaskar.tangle.data.parsing.ContentExtractorFactory
 import com.bhaskar.tangle.data.parsing.createContentExtractorFactory
+import com.bhaskar.tangle.data.persistence.ChatDao
 import com.bhaskar.tangle.data.persistence.InMemoryVectorStoreRepository
 import com.bhaskar.tangle.data.persistence.RoomItemRepository
 import com.bhaskar.tangle.data.persistence.RoomSpaceRepository
@@ -21,6 +24,12 @@ import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.createLanHttpClient
 import com.bhaskar.tangle.domain.inference.getModelDownloader
 import com.bhaskar.tangle.domain.inference.getVectorEmbeddingClient
+import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.network.PeerNetworkController
+import com.bhaskar.tangle.domain.network.PeerServerBridge
+import com.bhaskar.tangle.domain.network.PeerSyncEngine
+import com.bhaskar.tangle.domain.network.TanglePeerServer
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
@@ -39,7 +48,10 @@ import com.bhaskar.tangle.domain.usecase.ExplainClusteringUseCase
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.usecase.ScopedChatUseCase
+import com.bhaskar.tangle.presentation.chat.ChatViewModel
+import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel
 import com.bhaskar.tangle.presentation.inbox.InboxViewModel
+import com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel
 import com.bhaskar.tangle.presentation.spaces.SpacesViewModel
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.qualifier.named
@@ -48,7 +60,7 @@ import org.koin.dsl.module
 val appModule = module {
     // Database
     single<TangleDatabase> { createTangleDatabase() }
-    
+
     // DAOs
     single { get<TangleDatabase>().itemDao() }
     single { get<TangleDatabase>().spaceDao() }
@@ -57,27 +69,54 @@ val appModule = module {
 
     // Repositories
     single<ItemRepository> { RoomItemRepository(get()) }
-    single<SpaceRepository> { RoomSpaceRepository(get(), getOrNull()) }
+    single<SpaceRepository> { RoomSpaceRepository(get(), runCatching { get<ChatDao>() }.getOrNull()) }
     single<VectorStoreRepository> { InMemoryVectorStoreRepository(get()) }
 
-    // Parsing & Inference Clients (Expect/Actual singletons + Composite LAN Bridge)
+    // Parsing, Peer Mesh Network & Inference Clients
     single<ContentExtractorFactory> { createContentExtractorFactory() }
     single<ModelDownloader> { getModelDownloader() }
     single { createLanHttpClient() }
-    single { LanInferenceController(httpClient = get(), serverBridge = getOrNull()) }
+    single<PeerNetworkTransport> { KtorPeerNetworkTransport(get()) }
     single<VectorEmbeddingClient>(named("localEmbeddingClient")) { getVectorEmbeddingClient() }
+    single {
+        PeerSyncEngine(
+            spaceRepo = get(),
+            itemRepo = get(),
+            vectorStore = get(),
+            chatDao = runCatching { get<ChatDao>() }.getOrNull(),
+            transport = get()
+        )
+    }
+    single<PeerServerBridge> {
+        TanglePeerServer(
+            localInferenceClient = get<OnDeviceInferenceClient>(),
+            localEmbeddingClientProvider = { get(named("localEmbeddingClient")) },
+            modelDownloaderProvider = { runCatching { get<ModelDownloader>() }.getOrNull() },
+            itemRepo = get(),
+            spaceRepo = get(),
+            syncEngine = get()
+        )
+    }
+    single {
+        PeerNetworkController(
+            httpClient = get(), serverBridge = get(), syncEngine = get(), transport = get()
+        )
+    }
+    single { LanInferenceController(httpClient = get(), serverBridge = getOrNull()) }
     single<VectorEmbeddingClient> {
         CompositeVectorEmbeddingClient(
             localClient = get(named("localEmbeddingClient")),
-            lanController = get(),
-            httpClient = get()
+            peerController = get(),
+            httpClient = get(),
+            peerTransport = get()
         )
     }
     single {
         CompositeInferenceClient(
             localClient = get<OnDeviceInferenceClient>(),
-            lanController = get(),
-            httpClient = get()
+            peerController = get(),
+            httpClient = get(),
+            peerTransport = get()
         )
     }
     single<InferenceClient> { get<CompositeInferenceClient>() }
@@ -98,7 +137,7 @@ val appModule = module {
 
     // Use Cases
     factoryOf(::CaptureItemUseCase)
-    single { ProcessItemUseCase(get(), get(), get(), get()) }
+    single { ProcessItemUseCase(get(), get(), get(), get(), getOrNull()) }
     factory {
         ClusterItemUseCase(
             vectorStore = get(),
@@ -110,25 +149,23 @@ val appModule = module {
     }
     factory {
         ScopedChatUseCase(
-            vectorStore = get(),
-            itemRepo = get(),
-            answerTool = get(named("answerFromContext"))
+            vectorStore = get(), itemRepo = get(), answerTool = get(named("answerFromContext"))
         )
     }
     factory { OverrideClusterUseCase(get(), get(), get(), get()) }
     factoryOf(::ExplainClusteringUseCase)
 
     // ViewModels
-    factory { (spaceId: com.bhaskar.tangle.domain.model.SpaceId) -> 
-        com.bhaskar.tangle.presentation.chat.ChatViewModel(spaceId, get(), get(), getOrNull()) 
+    factory { (spaceId: SpaceId) ->
+        ChatViewModel(spaceId, get(), get(), getOrNull())
     }
-    factory { (itemId: com.bhaskar.tangle.domain.model.ItemId) -> 
-        com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel(itemId, get()) 
+    factory { (itemId: ItemId) ->
+        ClusterExplainViewModel(itemId, get())
     }
     factoryOf(::InboxViewModel)
     factoryOf(::SpacesViewModel)
-    factory { (spaceId: com.bhaskar.tangle.domain.model.SpaceId) -> 
-        com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel(
+    factory { (spaceId: SpaceId) ->
+        SpaceDetailViewModel(
             spaceId = spaceId,
             spaceRepo = get(),
             itemRepo = get(),

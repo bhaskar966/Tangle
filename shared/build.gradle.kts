@@ -114,9 +114,6 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.pdfbox.jvm)
             implementation(libs.ktor.client.okhttp)
-            implementation(libs.ktor.server.core)
-            implementation(libs.ktor.server.cio)
-            implementation(libs.ktor.server.content.negotiation)
             implementation(libs.litertlm.jvm)
         }
         commonMain.dependencies {
@@ -138,6 +135,9 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.ktor.server.core)
+            implementation(libs.ktor.server.cio)
+            implementation(libs.ktor.server.content.negotiation)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

@@ -95,6 +95,8 @@ class ScopedChatUseCaseTest {
         val chatDao = object : ChatDao {
             override fun getMessagesForSpace(spaceId: String): Flow<List<ChatMessageEntity>> =
                 messagesFlow.map { list -> list.filter { it.spaceId == spaceId }.sortedBy { it.createdAt } }
+            override suspend fun getAllMessages(): List<ChatMessageEntity> =
+                messagesFlow.value.sortedBy { it.createdAt }
             override suspend fun insertMessage(message: ChatMessageEntity) {
                 messagesFlow.value = messagesFlow.value.filterNot { it.id == message.id } + message
             }

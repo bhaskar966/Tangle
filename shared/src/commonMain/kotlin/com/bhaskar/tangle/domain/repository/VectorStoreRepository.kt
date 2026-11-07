@@ -8,6 +8,7 @@ interface VectorStoreRepository {
     suspend fun upsertVector(itemId: ItemId, vector: FloatArray, spaceId: SpaceId? = null) {
         storeEmbedding(itemId, vector, spaceId)
     }
+    suspend fun getEmbedding(itemId: ItemId): FloatArray? = null
     suspend fun removeVector(itemId: ItemId) {}
     suspend fun clearAll() {}
     suspend fun findSimilar(vector: FloatArray, topK: Int, threshold: Float): List<SimilarityResult>

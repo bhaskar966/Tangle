@@ -11,6 +11,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages WHERE spaceId = :spaceId ORDER BY createdAt ASC")
     fun getMessagesForSpace(spaceId: String): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt ASC")
+    suspend fun getAllMessages(): List<ChatMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity)
 

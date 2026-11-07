@@ -6,6 +6,7 @@ import com.bhaskar.tangle.domain.inference.computeFallbackEmbedding
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.network.PeerNetworkController
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,8 @@ class ProcessItemUseCase(
     private val itemRepo: ItemRepository,
     private val contentExtractorFactory: ContentExtractorFactory,
     private val vectorEmbeddingClient: VectorEmbeddingClient,
-    private val clusterItemUseCase: ClusterItemUseCase
+    private val clusterItemUseCase: ClusterItemUseCase,
+    private val peerNetworkController: PeerNetworkController? = null
 ) {
     private val mutex = Mutex()
 
@@ -175,6 +177,7 @@ class ProcessItemUseCase(
                     computeFallbackEmbedding(text)
                 }
                 clusterItemUseCase.execute(itemWithText, embedding)
+                peerNetworkController?.triggerAutoSyncIfEnabled()
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
@@ -207,6 +210,7 @@ class ProcessItemUseCase(
                 computeFallbackEmbedding(text)
             }
             clusterItemUseCase.execute(updated, embedding)
+            peerNetworkController?.triggerAutoSyncIfEnabled()
         } catch (e: Throwable) {
             e.printStackTrace()
         } finally {

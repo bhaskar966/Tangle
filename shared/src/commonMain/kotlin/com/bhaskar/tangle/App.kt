@@ -8,12 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
 import com.bhaskar.tangle.domain.inference.InferenceTelemetryState
-import com.bhaskar.tangle.domain.inference.LanInferenceController
 import com.bhaskar.tangle.domain.inference.ModelDownloadState
 import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.network.PeerNetworkController
+import com.bhaskar.tangle.domain.network.PeerNetworkState
 import com.bhaskar.tangle.domain.usecase.ClusteringProgress
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import kotlinx.coroutines.launch
@@ -54,8 +55,8 @@ fun App(onPickFile: (() -> Unit)? = null) {
 
         val modelDownloader = koinInject<ModelDownloader>()
         val modelStatus by modelDownloader.status.collectAsState()
-        val lanController = koinInject<LanInferenceController>()
-        val lanState by lanController.state.collectAsState()
+        val peerController = koinInject<PeerNetworkController>()
+        val peerState by peerController.state.collectAsState()
         val compositeClient = koinInject<CompositeInferenceClient>()
         val telemetry by compositeClient.telemetry.collectAsState()
         val coroutineScope = rememberCoroutineScope()
@@ -70,8 +71,10 @@ fun App(onPickFile: (() -> Unit)? = null) {
                 if (isTopLevel) {
                     AiTelemetryStatusBar(
                         telemetry = telemetry,
+                        peerState = peerState,
                         onOpenSettings = {
                             modelDownloader.refreshStatus()
+                            coroutineScope.launch { peerController.refreshLocalNodeInfo() }
                             showModelDialog = true
                         },
                         onEvictModel = {
@@ -244,23 +247,45 @@ fun App(onPickFile: (() -> Unit)? = null) {
                 onDeleteEmbedding = {
                     modelDownloader.deleteModel(ModelStatus.DEFAULT_EMBEDDING_FILE)
                 },
-                lanState = lanState,
-                isDesktopServerSupported = lanController.isDesktopServerSupported,
-                onToggleDesktopServer = { enabled ->
-                    lanController.setDesktopServerEnabled(enabled)
+                peerState = peerState,
+                onTogglePeerServer = { enabled ->
+                    peerController.setServerRunning(enabled)
                 },
-                onToggleRemoteLan = { enabled ->
-                    lanController.setRemoteEnabled(enabled)
-                    compositeClient.refreshTelemetry()
+                onToggleHostAi = { enabled ->
+                    peerController.setHostingAiEnabled(enabled)
                 },
                 onUpdateRemoteIp = { ip ->
-                    lanController.updateRemoteEndpoint(ip)
+                    peerController.updateRemoteEndpoint(ip)
                     compositeClient.refreshTelemetry()
                 },
-                onPingRemoteHost = {
+                onConnectPeer = {
                     coroutineScope.launch {
-                        lanController.pingRemoteHost()
+                        peerController.connectToPeer()
                         compositeClient.refreshTelemetry()
+                    }
+                },
+                onScanPeers = {
+                    coroutineScope.launch {
+                        peerController.scanForNearbyPeers()
+                    }
+                },
+                onSelectDiscoveredPeer = { peer ->
+                    coroutineScope.launch {
+                        peerController.updateRemoteEndpoint(peer.ipAddress, peer.port)
+                        peerController.connectToPeer()
+                        compositeClient.refreshTelemetry()
+                    }
+                },
+                onToggleUseRemoteAi = { enabled ->
+                    peerController.setUseRemoteAi(enabled)
+                    compositeClient.refreshTelemetry()
+                },
+                onToggleAutoSync = { enabled ->
+                    peerController.setAutoSyncEnabled(enabled)
+                },
+                onSyncNow = {
+                    coroutineScope.launch {
+                        peerController.syncWithConnectedPeer()
                     }
                 },
                 onDismiss = { showModelDialog = false }
@@ -272,6 +297,7 @@ fun App(onPickFile: (() -> Unit)? = null) {
 @Composable
 fun AiTelemetryStatusBar(
     telemetry: InferenceTelemetryState,
+    peerState: PeerNetworkState,
     onOpenSettings: () -> Unit,
     onEvictModel: () -> Unit
 ) {
@@ -293,8 +319,19 @@ fun AiTelemetryStatusBar(
                 modifier = Modifier.weight(1f)
             ) {
                 val roleBadge = telemetry.residentRole?.name ?: "IDLE"
+                val meshBadge = when {
+                    peerState.connectedPeer != null -> "Mesh: ${peerState.connectedPeer.deviceName}"
+                    peerState.serverRunning -> "Host:${peerState.localNode.port}"
+                    else -> null
+                }
+                val summaryLine = listOfNotNull(
+                    "🧠 ${telemetry.activeBackend}",
+                    "RAM: $roleBadge",
+                    meshBadge,
+                    telemetry.lastTaskSummary
+                ).joinToString(" • ")
                 Text(
-                    text = "🧠 ${telemetry.activeBackend} • RAM: $roleBadge • ${telemetry.lastTaskSummary}",
+                    text = summaryLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -316,7 +353,7 @@ fun AiTelemetryStatusBar(
                     onClick = onOpenSettings,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text("Cascade & LAN", style = MaterialTheme.typography.labelSmall)
+                    Text("Models & Mesh", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

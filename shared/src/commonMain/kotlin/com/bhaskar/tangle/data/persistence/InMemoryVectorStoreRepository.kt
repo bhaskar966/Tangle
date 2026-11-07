@@ -41,6 +41,13 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         storeEmbedding(itemId, vector, spaceId)
     }
 
+    override suspend fun getEmbedding(itemId: ItemId): FloatArray? {
+        return mutex.withLock {
+            ensureHydratedUnlocked()
+            cache[itemId.value]?.vector?.copyOf()
+        }
+    }
+
     override suspend fun removeVector(itemId: ItemId) {
         mutex.withLock {
             ensureHydratedUnlocked()

@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.bhaskar.tangle.domain.inference.LanConnectionState
 import com.bhaskar.tangle.domain.inference.ModelDownloadState
 import com.bhaskar.tangle.domain.inference.ModelStatus
+import com.bhaskar.tangle.domain.network.PeerNetworkController
+import com.bhaskar.tangle.domain.network.PeerNetworkState
+import com.bhaskar.tangle.domain.network.PeerNodeInfo
 
 @Composable
 fun ModelSettingsDialog(
@@ -38,22 +43,26 @@ fun ModelSettingsDialog(
     onDeleteAction: () -> Unit,
     onDownloadEmbedding: (String) -> Unit,
     onDeleteEmbedding: () -> Unit,
-    lanState: LanConnectionState = LanConnectionState(),
-    isDesktopServerSupported: Boolean = false,
-    onToggleDesktopServer: (Boolean) -> Unit = {},
-    onToggleRemoteLan: (Boolean) -> Unit = {},
+    peerState: PeerNetworkState = PeerNetworkState(localNode = PeerNetworkController.defaultLocalNodeInfo()),
+    onTogglePeerServer: (Boolean) -> Unit = {},
+    onToggleHostAi: (Boolean) -> Unit = {},
     onUpdateRemoteIp: (String) -> Unit = {},
-    onPingRemoteHost: () -> Unit = {},
+    onConnectPeer: () -> Unit = {},
+    onScanPeers: () -> Unit = {},
+    onSelectDiscoveredPeer: (PeerNodeInfo) -> Unit = {},
+    onToggleUseRemoteAi: (Boolean) -> Unit = {},
+    onToggleAutoSync: (Boolean) -> Unit = {},
+    onSyncNow: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var reasoningUrl by remember { mutableStateOf(ModelStatus.DEFAULT_LLM_URL) }
     var actionUrl by remember { mutableStateOf(ModelStatus.DEFAULT_ACTION_URL) }
     var embUrl by remember { mutableStateOf(ModelStatus.DEFAULT_EMBEDDING_URL) }
-    var remoteIpText by remember(lanState.remoteHostIp) { mutableStateOf(lanState.remoteHostIp) }
+    var remoteIpText by remember(peerState.remoteHostIp) { mutableStateOf(peerState.remoteHostIp) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("On-Device AI Models (3-Model Cascade)") },
+        title = { Text("Models & Peer Mesh Network") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -122,107 +131,282 @@ fun ModelSettingsDialog(
 
                 HorizontalDivider()
 
-                Text("Local Network (LAN) AI Bridge", style = MaterialTheme.typography.titleSmall)
+                Text("Models & Peer Mesh Network (P2P Wi-Fi)", style = MaterialTheme.typography.titleSmall)
 
-                if (isDesktopServerSupported) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Host LAN AI Server (Port ${lanState.remotePort})",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = if (lanState.desktopServerRunning) {
-                                    "Active at http://${lanState.desktopLocalIp}:${lanState.remotePort}"
-                                } else {
-                                    "Expose desktop LiteRT-LM models to mobile devices on LAN"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (lanState.desktopServerRunning) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        Switch(
-                            checked = lanState.desktopServerRunning,
-                            onCheckedChange = onToggleDesktopServer
+                        Text(
+                            text = "This Device: ${peerState.localNode.deviceName} • ${peerState.localNode.platform}",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(
+                            text = "LAN Endpoint: ${peerState.localNode.ipAddress}:${peerState.localNode.port}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
+                // Switch 1: Start Local Peer Server (Port 8462)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Use Remote Desktop LAN Host", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Route prompts & embeddings to PC over LAN, with automatic on-device fallback",
+                            "Start Local Peer Server (Port ${peerState.localNode.port})",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = if (peerState.serverRunning) {
+                                "Listening on http://${peerState.localNode.ipAddress}:${peerState.localNode.port}"
+                            } else {
+                                "Enable incoming P2P sync & peer connections on this device"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (peerState.serverRunning) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    Switch(
+                        checked = peerState.serverRunning,
+                        onCheckedChange = onTogglePeerServer
+                    )
+                }
+
+                // Switch 2: Share My AI Models with Other Devices
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Share My AI Models with Other Devices",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Allow other devices on Wi-Fi to run LLM & Embedding tasks on this device",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
-                        checked = lanState.remoteEnabled,
-                        onCheckedChange = { enabled ->
-                            onUpdateRemoteIp(remoteIpText)
-                            onToggleRemoteLan(enabled)
-                        }
+                        checked = peerState.isHostingAiEnabled,
+                        onCheckedChange = onToggleHostAi
                     )
                 }
 
-                OutlinedTextField(
-                    value = remoteIpText,
-                    onValueChange = {
-                        remoteIpText = it
-                        onUpdateRemoteIp(it)
-                    },
-                    label = { Text("Desktop Host LAN IP (Port ${lanState.remotePort})") },
-                    placeholder = { Text("e.g. 192.168.1.42") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                HorizontalDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val hostInfo = lanState.connectedHostInfo
-                    val statusLabel = when {
-                        hostInfo != null && lanState.lastPingLatencyMs != null ->
-                            "Connected to ${hostInfo.hostName} • ${lanState.lastPingLatencyMs}ms"
-                        !lanState.connectionError.isNullOrBlank() ->
-                            "Fallback: On-Device (${lanState.connectionError})"
-                        lanState.remoteEnabled && remoteIpText.isNotBlank() ->
-                            "Target: http://${remoteIpText.trim()}:${lanState.remotePort}"
-                        else -> "Fallback: On-Device"
+                    Text("Connect to Peer Device", style = MaterialTheme.typography.labelLarge)
+                    OutlinedButton(
+                        onClick = onScanPeers,
+                        enabled = !peerState.isScanningPeers
+                    ) {
+                        Text(
+                            if (peerState.isScanningPeers) {
+                                "Scanning Wi-Fi..."
+                            } else {
+                                "📡 Scan Wi-Fi for Devices"
+                            }
+                        )
+                    }
+                }
+
+                if (peerState.discoveredPeers.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Discovered Peers (Tap to Connect & Sync):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        peerState.discoveredPeers.forEach { peer ->
+                            Card(
+                                onClick = {
+                                    remoteIpText = peer.ipAddress
+                                    onSelectDiscoveredPeer(peer)
+                                },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "${peer.deviceName} (${peer.platform} • ${peer.ipAddress})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    val aiBadge = if (peer.isHostingAi) "AI Host Ready" else "Sync Peer"
+                                    Text(
+                                        text = "$aiBadge • ${peer.spaceCount} Spaces • ${peer.itemCount} Items",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = remoteIpText,
+                        onValueChange = {
+                            remoteIpText = it
+                            onUpdateRemoteIp(it)
+                        },
+                        label = { Text("Peer LAN IP (Port ${peerState.remotePort})") },
+                        placeholder = { Text("e.g. 192.168.1.42") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            onUpdateRemoteIp(remoteIpText)
+                            onConnectPeer()
+                        },
+                        enabled = remoteIpText.isNotBlank()
+                    ) {
+                        Text("Connect Peer")
+                    }
+                }
+
+                val connectedPeer = peerState.connectedPeer
+                if (connectedPeer != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val latencyLabel = peerState.lastPingLatencyMs?.let { "${it}ms" } ?: "online"
+                            Text(
+                                text = "Connected to ${connectedPeer.deviceName} • ${connectedPeer.platform} • $latencyLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Workspace: ${connectedPeer.spaceCount} Spaces, ${connectedPeer.itemCount} Items • AI Host: ${if (connectedPeer.isHostingAi) "Yes" else "No"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Toggle 1: Use Peer's AI Models (Remote Inference)
+                val peerCanHostAi = connectedPeer?.isHostingAi == true
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Use Peer's AI Models (Remote Inference)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = when {
+                                connectedPeer == null -> "Connect to a peer hosting AI models to enable remote inference"
+                                !connectedPeer.isHostingAi -> "${connectedPeer.deviceName} is not currently sharing AI models"
+                                else -> "Route Reasoning, Action & Embedding tasks to ${connectedPeer.deviceName}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = peerState.useRemoteAi,
+                        onCheckedChange = onToggleUseRemoteAi,
+                        enabled = peerCanHostAi
+                    )
+                }
+
+                // Toggle 2: Auto-Sync Spaces & Items + Sync Now button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Auto-Sync Spaces & Items",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = peerState.lastSyncSummary
+                                ?: "Bidirectionally sync Spaces, Items, vectors, chats & files over Wi-Fi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (peerState.lastSyncSummary != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    Switch(
+                        checked = peerState.autoSyncEnabled,
+                        onCheckedChange = onToggleAutoSync
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val syncStatusText = when {
+                        peerState.isSyncing -> "Syncing with peer…"
+                        !peerState.error.isNullOrBlank() -> peerState.error
+                        !peerState.lastSyncSummary.isNullOrBlank() -> peerState.lastSyncSummary
+                        else -> "Ready for P2P sync"
                     }
                     Text(
-                        text = statusLabel,
+                        text = syncStatusText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (hostInfo != null) {
-                            MaterialTheme.colorScheme.primary
+                        color = if (!peerState.error.isNullOrBlank()) {
+                            MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(
-                        onClick = {
-                            onUpdateRemoteIp(remoteIpText)
-                            onPingRemoteHost()
-                        },
-                        enabled = remoteIpText.isNotBlank()
+                        onClick = onSyncNow,
+                        enabled = !peerState.isSyncing && (connectedPeer != null || remoteIpText.isNotBlank())
                     ) {
-                        Text("Test Ping")
+                        Text(if (peerState.isSyncing) "Syncing..." else "🔄 Sync Now")
                     }
                 }
 

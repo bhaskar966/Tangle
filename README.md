@@ -31,18 +31,22 @@ Running multiple local LLMs concurrently on mobile devices quickly exhausts unif
 ### Koog & Constrained Plain-Text Tool Engineering
 Sub-billion-parameter and 2B quantized models frequently hallucinate brackets or fail strict JSON schema parsers in standard agent loops. Tangle pairs **Koog** (`LiteRTLLMClient` / `SingleLLMPromptExecutor`) with **constrained plain-text emission** (`TYPE | LABEL | PAYLOAD`, single-line category selection, and roleplay-marker stripping) validated by deterministic Kotlin parsers and regex fallbacks—achieving 100% tool reliability both with and without downloaded weights.
 
-### Local PC LAN AI Bridge (`DesktopLanInferenceServer` & `CompositeInferenceClient`)
-When working at a desk, mobile devices can offload heavy LLM and embedding inference to the Desktop app over local Wi-Fi:
-- **Desktop Host (`jvmMain`):** `DesktopLanInferenceServer` runs an embedded Ktor CIO server on port `8462` (`GET /api/v1/health`, `POST /api/v1/generate`, `POST /api/v1/embed`) and auto-detects the machine's LAN IPv4 address.
-- **Composite Client (`commonMain`):** `CompositeInferenceClient` and `CompositeVectorEmbeddingClient` route requests to `http://<desktop-ip>:8462` when enabled, and **automatically fall back to on-device inference** if the PC goes offline or times out.
-- **Live AI Telemetry Pill:** The top status bar displays the active backend (`On-Device LiteRT-LM` vs. `LAN Host`), current RAM-resident model role (`REASONING`, `ACTION`, `IDLE`), last task latency, and a 1-click **Evict RAM** control.
+### Universal P2P Mesh Network & Bidirectional Local-First Sync (`TanglePeerServer` & `PeerSyncEngine`)
+Every Tangle device (**Android**, **iOS**, and **Desktop**) can act as both a **Peer Host** and a **Peer Client** over local Wi-Fi—with zero cloud servers:
+- **Universal `commonMain` Ktor CIO Peer Server (`TanglePeerServer`):** Runs directly in `commonMain` on port `8462` across Android, iOS, and Desktop, mounting three modular route groups:
+  - **Discovery & Handshake (`/api/v1/peer/info`, `/api/v1/health`):** Reports device metadata, platform badge, workspace counts (`spaceCount`, `itemCount`), and whether local `.litertlm` models are ready (`isHostingAi`).
+  - **Shared AI Inference (`/api/v1/ai/generate`, `/api/v1/ai/embed`):** Any device with `"Share My AI Models with Other Devices"` enabled can serve `ModelRole.REASONING`, `ModelRole.ACTION`, and `ModelRole.EMBEDDING` requests to any other peer on the network via `CompositeInferenceClient` and `CompositeVectorEmbeddingClient`, with automatic on-device fallback if the peer disconnects.
+  - **Bidirectional Local-First Sync (`PeerSyncEngine`):** Conflict-free, idempotent merging of `Spaces` (preserving `isUserCreated = true` and deduplicating normalized names), `Items`, `ClusterExplanation` signals, pre-computed float vector embeddings (`VectorStoreRepository`), `ChatMessageEntity` conversation history, and raw binary media files (`GET /api/v1/sync/file/{fileName}` into `shared_items/`).
+- **1-Tap `/24` Subnet Auto-Discovery (`PeerNetworkController.scanForNearbyPeers`):** Scans the local private `/24` Wi-Fi subnet (`Semaphore(32)`, `300ms` per-probe timeout) so users can discover and connect to nearby phones, tablets, or laptops with a single tap.
+- **Live AI & Mesh Telemetry Pill:** The top status bar displays the active backend (`On-Device LiteRT-LM` vs. `Peer AI (<DeviceName>)`), current RAM-resident model role (`REASONING`, `ACTION`, `IDLE`), connected mesh peer badge, last task latency, and a 1-click **Evict RAM** control.
 
 ### Native Platform Extraction & Inference Matrix
 
 | Capability | Android (`androidMain`) | iOS (`iosMain`) | Desktop (`jvmMain`) |
 | :--- | :--- | :--- | :--- |
-| **LLM Runtime** | Koog `LiteRTLLMClient` + `litertlm-android` | `CLiteRTLM.xcframework` C-interop (`litertlm.def`) | `litertlm-jvm` (`Engine` / `Conversation`) + Ktor LAN Host |
+| **LLM Runtime** | Koog `LiteRTLLMClient` + `litertlm-android` | `CLiteRTLM.xcframework` C-interop (`litertlm.def`) | `litertlm-jvm` (`Engine` / `Conversation`) |
 | **Embeddings** | LiteRT-LM `EmbeddingEngine` | `CLiteRTLM` `LiteRtLmEmbeddingEngine` | LiteRT-LM `EmbeddingEngine` |
+| **P2P Mesh & Sync** | `TanglePeerServer` (Ktor CIO) + `PeerSyncEngine` | `TanglePeerServer` (Ktor CIO) + `PeerSyncEngine` | `TanglePeerServer` (Ktor CIO) + `PeerSyncEngine` |
 | **Image OCR** | Google ML Kit Text Recognition | Apple `Vision` (`VNRecognizeTextRequest`) | macOS `Vision` (`/usr/bin/swift`) + `tesseract` fallback |
 | **PDF Extraction** | `pdfbox-android` + `PdfRenderer` preview | Apple `PDFKit` (`PDFDocument`) | Apache PDFBox `3.0.8` (`Loader.loadPDF` + `PDFRenderer`) |
 | **DOCX / XLSX** | `ZipFile` + `DocumentPreviewParser` | `IosZipReader` (`platform.zlib` raw inflate) | `ZipFile` + `DocumentPreviewParser` |
@@ -71,9 +75,10 @@ When working at a desk, mobile devices can offload heavy LLM and embedding infer
 3. Tap **"Why: ..."** on any item card to open the **Cluster Explain Sheet** and inspect the cosine similarity score and matched entity/date signals.
 4. Open the **Spaces** tab → tap a Space to view **⚡ Smart Actions (FunctionGemma)** (e.g., summed expenses, flight PNR copy, reminder dates, and links) and open **💬 Scoped Chat** (persisted across restarts in Room).
 
-### Step 3: Optional — Download `.litertlm` Models or Enable the LAN AI Bridge
-1. Tap **"Cascade & LAN"** in the top telemetry bar (or **"Download AI Model"** on the Inbox screen) to open the **3-Model Cascade & LAN Settings** dialog.
-2. Download any of the 3 `.litertlm` models on-demand (Reasoning LLM, Action LLM FunctionGemma 270M, or Embedding Model), or toggle **"Host LAN AI Server (Port 8462)"** on Desktop and connect your Android/iOS device over local Wi-Fi.
+### Step 3: Optional — Download `.litertlm` Models or Connect the P2P Mesh Network
+1. Tap **"Models & Mesh"** in the top telemetry bar (or **"Download AI Model"** on the Inbox screen) to open the **Models & Peer Mesh Network** dialog.
+2. Download any of the 3 `.litertlm` models on-demand (Reasoning LLM, Action LLM FunctionGemma 270M, or Embedding Model).
+3. On any device, toggle **"Start Local Peer Server (Port 8462)"** (and optionally **"Share My AI Models with Other Devices"**). On a second device on the same Wi-Fi, tap **"📡 Scan Wi-Fi for Devices"** and tap the discovered peer card to connect, share AI inference, and bidirectionally sync all Spaces, Items, vectors, chats, and media files.
 
 ### Step 4: Run the Automated Test Suite
 ```bash

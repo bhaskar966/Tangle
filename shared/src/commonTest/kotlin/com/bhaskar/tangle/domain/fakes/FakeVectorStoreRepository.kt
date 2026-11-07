@@ -13,6 +13,10 @@ class FakeVectorStoreRepository : VectorStoreRepository {
         embeddings[itemId] = vector to spaceId
     }
 
+    override suspend fun getEmbedding(itemId: ItemId): FloatArray? {
+        return embeddings[itemId]?.first?.copyOf()
+    }
+
     override suspend fun removeVector(itemId: ItemId) {
         embeddings.remove(itemId)
     }
