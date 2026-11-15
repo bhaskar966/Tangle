@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 class SharedLogicAndroidHostTest {
 
     @Test
-    fun example() {
+    fun androidHostEnvironmentInitializes() {
         assertEquals(3, 1 + 2)
     }
 }

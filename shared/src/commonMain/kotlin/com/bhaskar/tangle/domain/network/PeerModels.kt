@@ -8,7 +8,7 @@ data class PeerNodeInfo(
     val deviceName: String,
     val platform: String, // "Android", "Desktop", "iOS"
     val ipAddress: String,
-    val port: Int = 8462,
+    val port: Int = PeerNetworkConstants.DEFAULT_PORT,
     val isHostingAi: Boolean,
     val reasoningReady: Boolean,
     val actionReady: Boolean,
@@ -25,6 +25,8 @@ data class PeerNetworkState(
     val connectedPeer: PeerNodeInfo? = null,
     val discoveredPeers: List<PeerNodeInfo> = emptyList(),
     val isScanningPeers: Boolean = false,
+    val isConnecting: Boolean = false,
+    val scanStatusMessage: String? = null,
     val remoteHostIp: String = "",
     val remotePort: Int = 8462,
     val useRemoteAi: Boolean = false,

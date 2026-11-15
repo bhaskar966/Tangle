@@ -19,3 +19,5 @@ expect fun localFileExists(path: String): Boolean
 expect fun readLocalItemFileBytes(pathOrFileName: String): ByteArray?
 
 expect fun writeSharedItemFileBytes(fileName: String, bytes: ByteArray): String?
+
+expect fun findAvailableLocalPort(preferredPort: Int = 8462): Int

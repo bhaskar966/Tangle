@@ -1,73 +1,20 @@
 package com.bhaskar.tangle.domain.inference
 
+import com.bhaskar.tangle.data.network.KtorLanRemoteTransport
+import com.bhaskar.tangle.data.network.createLanHttpClient
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.get
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
-
-interface DesktopLanServerBridge {
-    val localIpAddress: String
-    val isRunning: Boolean
-    fun start(port: Int = 8462): Boolean
-    fun stop()
-}
-
-interface LanRemoteTransport {
-    suspend fun getHealth(host: String, port: Int): LanHealthResponse
-    suspend fun generate(host: String, port: Int, request: LanGenerateRequest): LanGenerateResponse
-    suspend fun embed(host: String, port: Int, request: LanEmbedRequest): LanEmbedResponse
-}
-
-class KtorLanRemoteTransport(
-    private val httpClient: HttpClient
-) : LanRemoteTransport {
-    override suspend fun getHealth(host: String, port: Int): LanHealthResponse {
-        return httpClient.get("http://$host:$port/api/v1/health").body()
-    }
-
-    override suspend fun generate(host: String, port: Int, request: LanGenerateRequest): LanGenerateResponse {
-        return httpClient.post("http://$host:$port/api/v1/generate") {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-        }.body()
-    }
-
-    override suspend fun embed(host: String, port: Int, request: LanEmbedRequest): LanEmbedResponse {
-        return httpClient.post("http://$host:$port/api/v1/embed") {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-        }.body()
-    }
-}
-
-fun createLanHttpClient(): HttpClient = HttpClient {
-    install(ContentNegotiation) {
-        json(
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-            }
-        )
-    }
-}
 
 class LanInferenceController(
     private val httpClient: HttpClient = createLanHttpClient(),
     private val serverBridge: DesktopLanServerBridge? = null,
-    internal val transport: LanRemoteTransport = KtorLanRemoteTransport(httpClient)
+    val transport: LanRemoteTransport = KtorLanRemoteTransport(httpClient)
 ) {
     val isDesktopServerSupported: Boolean
         get() = serverBridge != null

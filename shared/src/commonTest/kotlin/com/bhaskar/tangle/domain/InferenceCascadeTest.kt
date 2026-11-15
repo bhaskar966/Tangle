@@ -3,10 +3,10 @@ package com.bhaskar.tangle.domain
 import com.bhaskar.tangle.data.persistence.EmbeddingDao
 import com.bhaskar.tangle.data.persistence.EmbeddingEntity
 import com.bhaskar.tangle.data.persistence.InMemoryVectorStoreRepository
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.inference.ModelStatus
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.SpaceId
@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ModelCascadeAndVectorPersistenceTest {
+class InferenceCascadeTest {
 
     private class FakePersistentEmbeddingDao : EmbeddingDao {
         val rows = mutableMapOf<String, EmbeddingEntity>()
@@ -41,7 +41,7 @@ class ModelCascadeAndVectorPersistenceTest {
     }
 
     @Test
-    fun vector_store_persists_across_repository_instances_and_bulk_hydrates_once() = runBlocking {
+    fun vectorStorePersistsAndBulkHydratesOnce() = runBlocking {
         val sharedDao = FakePersistentEmbeddingDao()
         val repoInstance1 = InMemoryVectorStoreRepository(sharedDao)
 
@@ -77,35 +77,35 @@ class ModelCascadeAndVectorPersistenceTest {
     }
 
     @Test
-    fun role_resolution_falls_back_gracefully_when_only_one_LLM_is_present() {
+    fun roleResolutionFallsBackGracefully() {
         val onlyReasoning = listOf(ModelStatus.DEFAULT_LLM_FILE, ModelStatus.DEFAULT_EMBEDDING_FILE)
         assertEquals(
-            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.REASONING, onlyReasoning)
+            ModelStatus.resolveLlmFileName(ModelRole.REASONING, onlyReasoning),
+            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE
         )
         assertEquals(
-            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.ACTION, onlyReasoning)
+            ModelStatus.resolveLlmFileName(ModelRole.ACTION, onlyReasoning),
+            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE
         )
 
         val onlyAction = listOf(ModelStatus.DEFAULT_ACTION_FILE)
         assertEquals(
-            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.ACTION, onlyAction)
+            ModelStatus.resolveLlmFileName(ModelRole.ACTION, onlyAction),
+            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE
         )
         assertEquals(
-            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.REASONING, onlyAction)
+            ModelStatus.resolveLlmFileName(ModelRole.REASONING, onlyAction),
+            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE
         )
 
         val bothLlms = listOf(ModelStatus.DEFAULT_LLM_FILE, ModelStatus.DEFAULT_ACTION_FILE)
         assertEquals(
-            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.REASONING, bothLlms)
+            ModelStatus.resolveLlmFileName(ModelRole.REASONING, bothLlms),
+            ModelRole.REASONING to ModelStatus.DEFAULT_LLM_FILE
         )
         assertEquals(
-            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE,
-            ModelStatus.resolveLlmFileName(ModelRole.ACTION, bothLlms)
+            ModelStatus.resolveLlmFileName(ModelRole.ACTION, bothLlms),
+            ModelRole.ACTION to ModelStatus.DEFAULT_ACTION_FILE
         )
 
         val onlyEmbedding = listOf(ModelStatus.DEFAULT_EMBEDDING_FILE)
@@ -114,9 +114,9 @@ class ModelCascadeAndVectorPersistenceTest {
     }
 
     @Test
-    fun InferenceClient_switches_active_role_exclusively_and_supports_eviction() = runBlocking {
+    fun clientSwitchesActiveRoleExclusively() = runBlocking {
         val availableFiles = mutableListOf(ModelStatus.DEFAULT_LLM_FILE, ModelStatus.DEFAULT_ACTION_FILE)
-        val fakeClient = object : OnDeviceInferenceClient {
+        val fakeClient = object : BaseOnDeviceInferenceClient() {
             override var loadedRole: ModelRole? = null
             override var loadedModelPath: String? = null
             override val isAvailable: Boolean

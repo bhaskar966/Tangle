@@ -1,27 +1,37 @@
 package com.bhaskar.tangle.domain
 
+import com.bhaskar.tangle.data.parsing.ContentExtractor
+import com.bhaskar.tangle.data.parsing.ContentExtractorFactory
+import com.bhaskar.tangle.data.parsing.ExtractedContent
 import com.bhaskar.tangle.domain.fakes.FakeItemRepository
 import com.bhaskar.tangle.domain.fakes.FakeSpaceRepository
 import com.bhaskar.tangle.domain.fakes.FakeSuggestSpaceTool
 import com.bhaskar.tangle.domain.fakes.FakeVectorStoreRepository
+import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
+import com.bhaskar.tangle.domain.inference.computeFallbackEmbedding
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.DecisionMethod
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.repository.SimilarityResult
 import com.bhaskar.tangle.domain.usecase.ClusterItemUseCase
+import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.util.getCurrentInstant
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class ClusterItemUseCaseTest {
 
     @Test
-    fun high_similarity_match_skips_agent_and_auto_assigns_space() = runBlocking {
+    fun highSimilarityMatchAssignsSpaceDeterministically() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -44,7 +54,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun ambiguous_match_calls_agent() = runBlocking {
+    fun ambiguousMatchEscalatesToAgent() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -66,7 +76,7 @@ class ClusterItemUseCaseTest {
     }
 
     @Test
-    fun signal_extraction_populates_matchedSignals_and_derives_space_name() = runBlocking {
+    fun signalExtractionPopulatesMatchedSignals() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -88,14 +98,14 @@ class ClusterItemUseCaseTest {
 
         val updated = itemRepo.getById(item.id)
         assertNotNull(updated?.clusterExplanation)
-        kotlin.test.assertTrue(updated.clusterExplanation!!.matchedSignals.isNotEmpty())
+        kotlin.test.assertTrue(updated.clusterExplanation.matchedSignals.isNotEmpty())
         val createdSpace = spaceRepo.getById(updated.spaceId!!)
         assertNotNull(createdSpace)
         assertEquals(1, createdSpace.itemCount)
     }
 
     @Test
-    fun four_sample_items_automatically_cluster_into_two_distinct_spaces() = runBlocking {
+    fun clustersSampleItemsIntoDistinctSpaces() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -121,7 +131,7 @@ class ClusterItemUseCaseTest {
                 null
             )
             itemRepo.save(item)
-            val emb = com.bhaskar.tangle.domain.inference.computeFallbackEmbedding(text)
+            val emb = computeFallbackEmbedding(text)
             useCase.execute(item, emb)
         }
 
@@ -134,29 +144,29 @@ class ClusterItemUseCaseTest {
         assertEquals(item0.spaceId, item1.spaceId)
         assertNotNull(item2.spaceId)
         assertEquals(item2.spaceId, item3.spaceId)
-        kotlin.test.assertNotEquals(item0.spaceId, item2.spaceId)
+        assertNotEquals(item0.spaceId, item2.spaceId)
     }
 
     @Test
-    fun already_clustered_items_are_not_enqueued_or_processed_repeatedly() = runBlocking {
+    fun skipsAlreadyClusteredItems() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
         val suggestTool = FakeSuggestSpaceTool(response = "none")
         val clusterUseCase = ClusterItemUseCase(vectorStore, itemRepo, spaceRepo, suggestTool)
 
-        val extractorFactory = object : com.bhaskar.tangle.data.parsing.ContentExtractorFactory {
-            override fun getExtractor(contentType: ContentType) = object : com.bhaskar.tangle.data.parsing.ContentExtractor {
+        val extractorFactory = object : ContentExtractorFactory {
+            override fun getExtractor(contentType: ContentType) = object : ContentExtractor {
                 override suspend fun extract(rawPath: String, contentType: ContentType) =
-                    com.bhaskar.tangle.data.parsing.ExtractedContent("Tokyo Flight Dec 15, 2026", emptyList(), null)
+                    ExtractedContent("Tokyo Flight Dec 15, 2026", emptyList(), null)
             }
         }
-        val embeddingClient = object : com.bhaskar.tangle.domain.inference.VectorEmbeddingClient {
+        val embeddingClient = object : VectorEmbeddingClient {
             override suspend fun getEmbedding(text: String) =
-                com.bhaskar.tangle.domain.inference.computeFallbackEmbedding(text)
+                computeFallbackEmbedding(text)
         }
 
-        val processUseCase = com.bhaskar.tangle.domain.usecase.ProcessItemUseCase(
+        val processUseCase = ProcessItemUseCase(
             itemRepo, extractorFactory, embeddingClient, clusterUseCase
         )
 
@@ -165,20 +175,20 @@ class ClusterItemUseCaseTest {
         itemRepo.save(pendingItem)
 
         // First enqueue succeeds
-        kotlin.test.assertTrue(processUseCase.tryEnqueue(itemId))
+        assertTrue(processUseCase.tryEnqueue(itemId))
         // Duplicate enqueue while queued is rejected
-        kotlin.test.assertFalse(processUseCase.tryEnqueue(itemId))
+        assertFalse(processUseCase.tryEnqueue(itemId))
 
         processUseCase.execute(itemId)
 
         val clusteredItem = itemRepo.getById(itemId)!!
-        kotlin.test.assertTrue(processUseCase.isItemAlreadyClustered(clusteredItem))
+        assertTrue(processUseCase.isItemAlreadyClustered(clusteredItem))
         // Enqueue after completion is rejected
-        kotlin.test.assertFalse(processUseCase.tryEnqueue(itemId))
+        assertFalse(processUseCase.tryEnqueue(itemId))
     }
 
     @Test
-    fun gibberish_space_like_wedfwedf_is_ignored_and_unrelated_neural_embeddings_are_not_merged() = runBlocking {
+    fun filtersGibberishCategoryNames() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -186,7 +196,7 @@ class ClusterItemUseCaseTest {
         val suggestTool = FakeSuggestSpaceTool(response = "wedfwedf")
         val useCase = ClusterItemUseCase(vectorStore, itemRepo, spaceRepo, suggestTool)
 
-        val gibberishSpace = com.bhaskar.tangle.domain.model.Space(
+        val gibberishSpace = Space(
             id = SpaceId("gibberish-id"),
             name = "wedfwedf",
             createdAt = getCurrentInstant(),
@@ -210,7 +220,7 @@ class ClusterItemUseCaseTest {
 
         val clusteredTokyo = itemRepo.getById(tokyoItem.id)!!
         assertNotNull(clusteredTokyo.spaceId)
-        kotlin.test.assertNotEquals(gibberishSpace.id, clusteredTokyo.spaceId)
+        assertNotEquals(gibberishSpace.id, clusteredTokyo.spaceId)
 
         // Now add an unrelated Cloud Billing item whose neural cosine similarity is 0.65f (< 0.72f minCandidateSimilarity)
         vectorStore.similarResultsToReturn = listOf(
@@ -232,12 +242,12 @@ class ClusterItemUseCaseTest {
 
         val clusteredCloud = itemRepo.getById(cloudItem.id)!!
         assertNotNull(clusteredCloud.spaceId)
-        kotlin.test.assertNotEquals(gibberishSpace.id, clusteredCloud.spaceId)
-        kotlin.test.assertNotEquals(clusteredTokyo.spaceId, clusteredCloud.spaceId)
+        assertNotEquals(gibberishSpace.id, clusteredCloud.spaceId)
+        assertNotEquals(clusteredTokyo.spaceId, clusteredCloud.spaceId)
     }
 
     @Test
-    fun isMeaningfulCategoryName_distinguishes_valid_category_names_from_gibberish() {
+    fun validatesCategoryNames() {
         val useCase = ClusterItemUseCase(
             FakeVectorStoreRepository(),
             FakeItemRepository(),
@@ -245,20 +255,20 @@ class ClusterItemUseCaseTest {
             FakeSuggestSpaceTool()
         )
         // Valid category names
-        kotlin.test.assertTrue(useCase.isMeaningfulCategoryName("Japan Trip"))
-        kotlin.test.assertTrue(useCase.isMeaningfulCategoryName("AWS Cloud Billing"))
-        kotlin.test.assertTrue(useCase.isMeaningfulCategoryName("Finance"))
-        kotlin.test.assertTrue(useCase.isMeaningfulCategoryName("AI"))
-        kotlin.test.assertTrue(useCase.isMeaningfulCategoryName("Q4 Tax Receipts"))
+        assertTrue(useCase.isMeaningfulCategoryName("Japan Trip"))
+        assertTrue(useCase.isMeaningfulCategoryName("AWS Cloud Billing"))
+        assertTrue(useCase.isMeaningfulCategoryName("Finance"))
+        assertTrue(useCase.isMeaningfulCategoryName("AI"))
+        assertTrue(useCase.isMeaningfulCategoryName("Q4 Tax Receipts"))
 
         // Gibberish or reserved invalid names
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("wedfwedf"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("asdfgh"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("qwerty"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("ababab"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("none"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("unsorted"))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("   "))
-        kotlin.test.assertFalse(useCase.isMeaningfulCategoryName("12345"))
+        assertFalse(useCase.isMeaningfulCategoryName("wedfwedf"))
+        assertFalse(useCase.isMeaningfulCategoryName("asdfgh"))
+        assertFalse(useCase.isMeaningfulCategoryName("qwerty"))
+        assertFalse(useCase.isMeaningfulCategoryName("ababab"))
+        assertFalse(useCase.isMeaningfulCategoryName("none"))
+        assertFalse(useCase.isMeaningfulCategoryName("unsorted"))
+        assertFalse(useCase.isMeaningfulCategoryName("   "))
+        assertFalse(useCase.isMeaningfulCategoryName("12345"))
     }
 }

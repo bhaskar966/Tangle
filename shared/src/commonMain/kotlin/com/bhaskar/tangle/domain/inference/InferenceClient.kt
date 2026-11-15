@@ -6,5 +6,5 @@ interface InferenceClient {
         role: ModelRole = ModelRole.REASONING
     ): String
 
-    suspend fun evictActiveModel() {}
+    suspend fun evictActiveModel()
 }

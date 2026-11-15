@@ -27,7 +27,7 @@ import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop. set
+import kotlinx.cinterop.set
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +47,7 @@ class IosVectorEmbeddingClient : VectorEmbeddingClient {
         val fm = NSFileManager.defaultManager
         val dir = iosModelsDirPath()
         val validNames = fm.contentsOfDirectoryAtPath(dir, error = null)
-            ?.mapNotNull { it as? String }
+            ?.filterIsInstance<String>()
             ?.filter { !it.endsWith(".part") && fm.fileExistsAtPath("$dir/$it") }
             .orEmpty()
         val fileName = ModelStatus.findEmbeddingFileName(validNames) ?: return null
@@ -71,8 +71,11 @@ class IosVectorEmbeddingClient : VectorEmbeddingClient {
                     engine = null
                     activeModelPath = null
                     val cacheDir = iosLiteRtCacheDirPath()
-                    val created = createEmbeddingEngine(modelPath, cacheDir, "gpu")
-                        ?: createEmbeddingEngine(modelPath, cacheDir, "cpu")
+                    // Match Android/Desktop EmbeddingEngineConfig default (Backend.CPU / XNNPACK).
+                    // Using CPU avoids initializing a second Metal ResidencySet that asserts on iOS Simulator
+                    // (`-[MTLDebugDevice newResidencySetWithDescriptor:error:]`) or competes with the LLM engine.
+                    val created = createEmbeddingEngine(modelPath, cacheDir, "cpu")
+                        ?: (if (!isIosSimulator()) createEmbeddingEngine(modelPath, cacheDir, "gpu") else null)
                         ?: return@withLock computeFallbackEmbedding(text)
                     engine = created
                     activeModelPath = modelPath

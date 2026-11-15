@@ -71,6 +71,7 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            binaryOption("bundleId", "com.bhaskar.tangle.shared")
         }
     }
 
@@ -99,6 +100,7 @@ kotlin {
 
     sourceSets {
         androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
@@ -138,6 +140,10 @@ kotlin {
             implementation(libs.ktor.server.core)
             implementation(libs.ktor.server.cio)
             implementation(libs.ktor.server.content.negotiation)
+            implementation(libs.ksoup)
+            api(libs.filekit.core)
+            api(libs.filekit.dialogs)
+            api(libs.filekit.dialogs.compose)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

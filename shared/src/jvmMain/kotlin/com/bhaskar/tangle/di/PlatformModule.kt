@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.bhaskar.tangle.presentation.util.ClipboardPasteHandler
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -22,7 +23,7 @@ class DesktopItemProcessingScheduler(
         val useCase = processItemUseCaseProvider()
         if (!useCase.tryEnqueue(itemId)) return
         scope.launch {
-            useCase.executeAndDrainPending(itemId)
+            useCase.drainPendingQueue(itemId)
         }
     }
 }
@@ -30,5 +31,6 @@ class DesktopItemProcessingScheduler(
 actual fun platformModule(): Module = module {
     single<OnDeviceInferenceClient> { DesktopInferenceClient() }
     single<ItemProcessingScheduler> { DesktopItemProcessingScheduler { get() } }
+    single { ClipboardPasteHandler() }
     factory { DesktopFileIngestion(get(), get()) }
 }

@@ -14,7 +14,7 @@ dependencies {
 
     implementation(libs.compose.uiToolingPreview)
     implementation(libs.koin.core)
-    implementation(compose.material3)
+    implementation(libs.compose.material3)
 }
 
 compose.desktop {

@@ -3,6 +3,7 @@ package com.bhaskar.tangle.domain.platform
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.bhaskar.tangle.data.parsing.IosZipReader
+import com.bhaskar.tangle.data.parsing.extractPdfTextFromBytes
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -33,7 +34,15 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
     val exists = path.isNotBlank() && NSFileManager.defaultManager.fileExistsAtPath(path)
     val subtitle = ext.uppercase().takeIf { it.isNotBlank() } ?: item.contentType.name
 
-    when {
+    val readBytesHelper: (String) -> ByteArray? = { filePath ->
+        if (filePath.isNotBlank() && NSFileManager.defaultManager.fileExistsAtPath(filePath)) {
+            readFileBytes(filePath)
+        } else {
+            null
+        }
+    }
+
+    val base = when {
         exists && (item.contentType == ContentType.IMAGE || ext in setOf("png", "jpg", "jpeg", "webp", "bmp", "heic")) -> {
             val bytes = readFileBytes(path)
             MediaPreviewData(
@@ -44,31 +53,50 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
             )
         }
 
+        exists && (item.contentType == ContentType.PDF || ext == "pdf") -> {
+            val pdfText = item.extractedText?.takeIf { it.isNotBlank() }
+                ?: readFileBytes(path)?.let { extractPdfTextFromBytes(it) }
+            MediaPreviewData(
+                title = title,
+                subtitle = subtitle,
+                imageBytes = null,
+                textContent = pdfText ?: "Unable to preview PDF.",
+                originalData = pdfText
+            )
+        }
+
         exists && ext in setOf("csv", "tsv") -> {
-            val raw = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null) ?: item.extractedText.orEmpty()
-            val rows = DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
+            val raw = item.extractedText?.takeIf { it.isNotBlank() }
+                ?: NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null).orEmpty()
+            val rows = if (raw.contains(" | ")) {
+                DocumentPreviewParser.parseCsvOrTsv(raw, '|')
+            } else {
+                DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
+            }
             MediaPreviewData(
                 title = title,
                 subtitle = "$subtitle • ${rows.size} row(s)",
                 tableRows = rows,
-                textContent = if (rows.isEmpty()) raw else null
+                textContent = if (rows.isEmpty()) raw else null,
+                originalData = raw
             )
         }
 
         exists && (item.contentType == ContentType.DOCX || ext in setOf("docx", "xlsx")) -> {
             val parsed = runCatching { IosZipReader.extractDocxOrXlsx(path) }.getOrNull()
             val rows = parsed?.tableRows.orEmpty()
-            val docText = parsed?.text
+            val docText = parsed?.text ?: item.extractedText
             MediaPreviewData(
                 title = title,
                 subtitle = if (rows.isNotEmpty()) "$subtitle • ${rows.size} row(s)" else subtitle,
                 tableRows = rows,
-                textContent = if (rows.isEmpty()) (docText ?: item.extractedText ?: "Unable to preview document.") else null
+                textContent = if (rows.isEmpty()) (docText ?: "Unable to preview document.") else null,
+                originalData = if (rows.isNotEmpty()) DocumentPreviewParser.formatTableAsText(rows) else docText
             )
         }
 
         else -> {
-            val text = item.extractedText ?: if (exists) {
+            val text = item.extractedText?.takeIf { it.isNotBlank() } ?: if (exists) {
                 NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
             } else {
                 null
@@ -76,10 +104,13 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
             MediaPreviewData(
                 title = title,
                 subtitle = subtitle,
-                textContent = text ?: "No preview available on iOS."
+                textContent = text ?: "No preview available on iOS.",
+                originalData = text
             )
         }
     }
+
+    enrichMediaPreviewForItem(item, base, readBytesHelper)
 }
 
 @OptIn(ExperimentalForeignApi::class)

@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.domain.inference
 
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
+import com.bhaskar.tangle.domain.network.PeerNetworkTransport
+import com.bhaskar.tangle.data.network.createLanHttpClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.domain.network.PeerNetworkController
 import io.ktor.client.HttpClient
@@ -18,6 +19,13 @@ data class InferenceTelemetryState(
     val lastTaskSummary: String = "Fallback / Vector Fast-Path"
 )
 
+/**
+ * Orchestrates multi-tier inference by mediating between on-device hardware models and LAN peers.
+ *
+ * When LAN inference hosting is active and reachable over the local network, workloads are routed
+ * transparently to the remote peer; upon network disconnection or timeout, inference fails over
+ * seamlessly to local [OnDeviceInferenceClient] models.
+ */
 class CompositeInferenceClient(
     private val localClient: OnDeviceInferenceClient,
     private val lanController: LanInferenceController? = null,

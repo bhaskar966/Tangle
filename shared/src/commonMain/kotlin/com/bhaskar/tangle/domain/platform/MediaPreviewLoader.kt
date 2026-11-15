@@ -1,19 +1,205 @@
 package com.bhaskar.tangle.domain.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.bhaskar.tangle.data.parsing.WebLinkExtractor
 import com.bhaskar.tangle.domain.model.Item
+import com.bhaskar.tangle.domain.model.displayDescription
+import com.bhaskar.tangle.domain.model.displayTitle
+import com.bhaskar.tangle.domain.model.documentBadgeLabel
+import com.bhaskar.tangle.domain.model.isDocumentSheet
+import com.bhaskar.tangle.domain.model.isSpreadsheet
+import com.bhaskar.tangle.domain.model.sourceUri
+import com.bhaskar.tangle.domain.model.structuredWebContent
+import com.bhaskar.tangle.domain.model.thumbnailLocalPath
+import com.bhaskar.tangle.domain.model.thumbnailRemoteUrl
+import com.bhaskar.tangle.domain.network.readLocalItemFileBytes
+import com.bhaskar.tangle.domain.network.writeSharedItemFileBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class MediaPreviewData(
     val title: String,
     val subtitle: String,
     val imageBytes: ByteArray? = null,
     val tableRows: List<List<String>> = emptyList(),
-    val textContent: String? = null
+    val textContent: String? = null,
+    val summaryDescription: String? = null,
+    val originalData: String? = null,
+    val sourceUrl: String? = null,
+    val signals: List<Pair<String, String>> = emptyList()
 )
 
 expect suspend fun loadMediaPreview(item: Item): MediaPreviewData
 
 expect fun decodeImageBitmap(bytes: ByteArray): ImageBitmap?
+
+/**
+ * Bounded KMP-safe in-memory cache for decoded card thumbnails.
+ * Uses copy-on-write snapshot publication so Composable reads are synchronous and lock-free.
+ */
+object ThumbnailBitmapCache {
+    private const val MAX_ENTRIES = 120
+    private val mutex = Mutex()
+    private val lru = LinkedHashMap<String, ImageBitmap>()
+    private val snapshot = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+
+    fun get(key: String?): ImageBitmap? {
+        if (key == null) return null
+        return snapshot.value[key]
+    }
+
+    suspend fun put(key: String, bitmap: ImageBitmap) {
+        mutex.withLock {
+            lru.remove(key)
+            lru[key] = bitmap
+            if (lru.size > MAX_ENTRIES) {
+                val eldestKey = lru.keys.firstOrNull()
+                if (eldestKey != null) {
+                    lru.remove(eldestKey)
+                }
+            }
+            snapshot.value = lru.toMap()
+        }
+    }
+}
+
+fun thumbnailCacheKeyForItem(item: Item): String? {
+    val localPath = item.thumbnailLocalPath?.takeIf { it.isNotBlank() }
+    val remoteUrl = item.thumbnailRemoteUrl?.takeIf { it.isNotBlank() }
+    val sourceKey = localPath ?: remoteUrl ?: return null
+    return "${item.id.value}:$sourceKey"
+}
+
+private fun diskThumbFileNameForUrl(url: String): String {
+    return "web_thumb_${url.hashCode().toUInt()}.jpg"
+}
+
+suspend fun loadThumbnailBitmapForItem(item: Item): ImageBitmap? {
+    val key = thumbnailCacheKeyForItem(item) ?: return null
+    ThumbnailBitmapCache.get(key)?.let { return it }
+
+    val rawBytes = withContext(Dispatchers.IO) {
+        val localPath = item.thumbnailLocalPath?.takeIf { it.isNotBlank() }
+        val localBytes = localPath?.let { readLocalItemFileBytes(it) }
+        if (localBytes != null && localBytes.isNotEmpty()) {
+            return@withContext localBytes
+        }
+
+        val remoteUrl = item.thumbnailRemoteUrl?.takeIf { it.isNotBlank() }
+        if (remoteUrl != null) {
+            val diskFileName = diskThumbFileNameForUrl(remoteUrl)
+            val cachedDiskBytes = readLocalItemFileBytes(diskFileName)
+            if (cachedDiskBytes != null && cachedDiskBytes.isNotEmpty()) {
+                return@withContext cachedDiskBytes
+            }
+
+            val fetched = WebLinkExtractor.fetchImageBytesWithKtor(remoteUrl)
+            if (fetched != null && fetched.isNotEmpty()) {
+                writeSharedItemFileBytes(diskFileName, fetched)
+                return@withContext fetched
+            }
+        }
+
+        runCatching { loadMediaPreview(item) }.getOrNull()?.imageBytes
+    } ?: return null
+
+    val decoded = withContext(Dispatchers.Default) {
+        decodeImageBitmap(rawBytes)
+    } ?: return null
+
+    ThumbnailBitmapCache.put(key, decoded)
+    return decoded
+}
+
+suspend fun enrichMediaPreviewForItem(
+    item: Item,
+    base: MediaPreviewData,
+    readLocalBytes: (String) -> ByteArray?
+): MediaPreviewData {
+    val signals = item.clusterExplanation?.matchedSignals?.map { it.label to it.detail }.orEmpty()
+    val web = item.structuredWebContent
+    if (web != null) {
+        val localThumbBytes = web.thumbnailPath?.let { readLocalBytes(it) }
+        val diskThumbBytes = web.thumbnailUrl?.let { readLocalBytes(diskThumbFileNameForUrl(it)) }
+        val thumbBytes = localThumbBytes
+            ?: base.imageBytes
+            ?: diskThumbBytes
+            ?: web.thumbnailUrl?.let { url ->
+                WebLinkExtractor.fetchImageBytesWithKtor(url)?.also { fetched ->
+                    if (fetched.isNotEmpty()) {
+                        writeSharedItemFileBytes(diskThumbFileNameForUrl(url), fetched)
+                    }
+                }
+            }
+
+        val summary = buildString {
+            append(web.summary)
+            if (!web.userNote.isNullOrBlank() && !web.summary.contains(web.userNote)) {
+                append("\n\nUser Note: ")
+                append(web.userNote)
+            }
+        }.trim()
+
+        val originalWebDump = buildString {
+            append("Source URL: ${web.sourceUrl}\n")
+            append("Site: ${web.siteName} (${web.domain})\n")
+            append("Title: ${web.title}\n")
+            if (!web.userNote.isNullOrBlank()) {
+                append("User Note: ${web.userNote}\n")
+            }
+            append("\n--- Parsed Webpage Data ---\n")
+            append(web.originalContent)
+        }.trim()
+
+        val webTableRows = if (item.isSpreadsheet && web.originalContent.contains(" | ")) {
+            val pipeLines = web.originalContent
+                .lineSequence()
+                .filter { it.contains(" | ") }
+                .joinToString("\n")
+            DocumentPreviewParser.parseCsvOrTsv(pipeLines, '|')
+        } else {
+            base.tableRows
+        }
+
+        val resolvedSubtitle = when {
+            item.isSpreadsheet -> "CSV DATASET • ${web.domain}"
+            item.isDocumentSheet -> "${item.documentBadgeLabel} DOCUMENT • ${web.domain}"
+            else -> "WEB LINK • ${web.domain}"
+        }
+
+        return base.copy(
+            title = web.title,
+            subtitle = resolvedSubtitle,
+            imageBytes = thumbBytes,
+            tableRows = webTableRows,
+            textContent = if (webTableRows.isNotEmpty()) null else web.originalContent,
+            summaryDescription = summary,
+            originalData = originalWebDump,
+            sourceUrl = web.sourceUrl,
+            signals = signals
+        )
+    }
+
+    val resolvedTitle = item.displayTitle.ifBlank { base.title }
+    val resolvedSummary = base.summaryDescription ?: item.displayDescription
+    val resolvedOriginal = base.originalData
+        ?: base.textContent
+        ?: (if (base.tableRows.isNotEmpty()) DocumentPreviewParser.formatTableAsText(base.tableRows) else null)
+        ?: item.extractedText
+
+    return base.copy(
+        title = resolvedTitle,
+        summaryDescription = resolvedSummary,
+        originalData = resolvedOriginal,
+        sourceUrl = item.sourceUri,
+        signals = signals
+    )
+}
+
 
 object DocumentPreviewParser {
 
@@ -116,12 +302,46 @@ object DocumentPreviewParser {
             .filter { it.isNotBlank() }
             .take(maxRows)
             .map { line ->
-                line.split(delimiter)
-                    .take(maxCols)
-                    .map { it.trim().removeSurrounding("\"") }
+                splitCsvOrTsvLine(line, delimiter, maxCols)
             }
             .filter { row -> row.any { it.isNotBlank() } }
             .toList()
+    }
+
+    private fun splitCsvOrTsvLine(line: String, delimiter: Char, maxCols: Int): List<String> {
+        if (delimiter == '|') {
+            return line.split('|')
+                .take(maxCols)
+                .map { it.trim().removeSurrounding("\"") }
+        }
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                ch == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                ch == delimiter && !inQuotes -> {
+                    result.add(current.toString().trim().removeSurrounding("\""))
+                    current.clear()
+                    if (result.size >= maxCols) return result
+                }
+                else -> current.append(ch)
+            }
+            i++
+        }
+        if (result.size < maxCols) {
+            result.add(current.toString().trim().removeSurrounding("\""))
+        }
+        return result
     }
 
     fun formatTableAsText(rows: List<List<String>>): String {

@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.domain
 
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
 import com.bhaskar.tangle.domain.inference.CompositeVectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
@@ -11,7 +12,6 @@ import com.bhaskar.tangle.domain.inference.LanHealthResponse
 import com.bhaskar.tangle.domain.inference.LanInferenceController
 import com.bhaskar.tangle.domain.inference.LanRemoteTransport
 import com.bhaskar.tangle.domain.inference.ModelRole
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import kotlinx.coroutines.runBlocking
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 class LanCompositeInferenceTest {
 
-    private class FakeLocalInferenceClient : OnDeviceInferenceClient {
+    private class FakeLocalInferenceClient : BaseOnDeviceInferenceClient() {
         override val isAvailable: Boolean = true
         var localCalls: Int = 0
         var lastLocalRole: ModelRole? = null
@@ -103,7 +103,7 @@ class LanCompositeInferenceTest {
     }
 
     @Test
-    fun CompositeInferenceClient_routes_to_remote_LAN_host_when_enabled_and_preserves_role(): Unit = runBlocking {
+    fun routesToRemoteLanHostWhenEnabled(): Unit = runBlocking {
         val localClient = FakeLocalInferenceClient()
         val transport = FakeLanTransport(shouldFail = false)
         val controller = LanInferenceController(transport = transport)
@@ -129,7 +129,7 @@ class LanCompositeInferenceTest {
     }
 
     @Test
-    fun CompositeInferenceClient_and_CompositeVectorEmbeddingClient_fall_back_to_local_when_LAN_unreachable(): Unit = runBlocking {
+    fun fallsBackToLocalWhenLanUnreachable(): Unit = runBlocking {
         val localInference = FakeLocalInferenceClient()
         val localEmbedding = FakeLocalEmbeddingClient()
         val transport = FakeLanTransport(shouldFail = true)
@@ -159,7 +159,7 @@ class LanCompositeInferenceTest {
     }
 
     @Test
-    fun LanInferenceController_pingRemoteHost_updates_connection_state(): Unit = runBlocking {
+    fun pingRemoteHostUpdatesConnectionState(): Unit = runBlocking {
         val transport = FakeLanTransport(shouldFail = false)
         val controller = LanInferenceController(transport = transport)
         controller.updateRemoteEndpoint("192.168.1.50", 8462)

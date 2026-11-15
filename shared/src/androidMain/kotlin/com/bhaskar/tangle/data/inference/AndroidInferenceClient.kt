@@ -5,10 +5,10 @@ import ai.koog.prompt.executor.clients.litert.LiteRTClientConfig
 import ai.koog.prompt.executor.clients.litert.LiteRTLLMClient
 import ai.koog.prompt.executor.clients.litert.LiteRTLLModels
 import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.inference.ModelStatus
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class AndroidInferenceClient(modelOrDirPath: String) : OnDeviceInferenceClient {
+class AndroidInferenceClient(modelOrDirPath: String) : BaseOnDeviceInferenceClient() {
     private val mutex = Mutex()
     private val modelsDir: File = File(modelOrDirPath).let { f ->
         if (f.name.endsWith(".litertlm")) f.parentFile ?: f else f

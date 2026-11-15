@@ -13,6 +13,8 @@ import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.Space
+import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.SuggestSpaceInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceOutput
@@ -32,15 +34,15 @@ import kotlin.time.Duration.Companion.milliseconds
 class ProcessItemPipelineTest {
 
     @Test
-    fun executeAndDrainPending_terminates_and_does_not_infinite_loop_if_clustering_throws() = runBlocking {
+    fun drainPendingQueueTerminatesOnClusteringError() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
 
         // Pre-populate a space so suggestSpaceTool is called and throws
         spaceRepo.save(
-            com.bhaskar.tangle.domain.model.Space(
-                id = com.bhaskar.tangle.domain.model.SpaceId("sp-1"),
+            Space(
+                id = SpaceId("sp-1"),
                 name = "Japan Trip",
                 createdAt = getCurrentInstant(),
                 itemCount = 0
@@ -74,7 +76,7 @@ class ProcessItemPipelineTest {
 
         // Must complete without hanging in an infinite retry loop
         withTimeout(3_000L.milliseconds) {
-            processUseCase.executeAndDrainPending(itemId)
+            processUseCase.drainPendingQueue(itemId)
         }
 
         assertEquals(1, toolAttempts, "Failed item must only be attempted once per session, not retried infinitely")
@@ -83,7 +85,7 @@ class ProcessItemPipelineTest {
     }
 
     @Test
-    fun blank_extraction_flags_item_FAILED_without_clustering_and_manual_caption_recovers_it(): Unit = runBlocking {
+    fun blankExtractionFailsGracefullyAndManualCaptionRecovers(): Unit = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
@@ -122,7 +124,7 @@ class ProcessItemPipelineTest {
     }
 
     @Test
-    fun resetClusterState_allows_orphaned_item_to_be_re_clustered_after_space_deletion() = runBlocking {
+    fun resetClusterStateAllowsOrphanReclustering() = runBlocking {
         val vectorStore = FakeVectorStoreRepository()
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()

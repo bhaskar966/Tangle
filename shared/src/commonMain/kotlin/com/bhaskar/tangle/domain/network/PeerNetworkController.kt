@@ -1,11 +1,11 @@
 package com.bhaskar.tangle.domain.network
 
 import com.bhaskar.tangle.data.network.KtorPeerNetworkTransport
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
-import com.bhaskar.tangle.domain.inference.createLanHttpClient
+import com.bhaskar.tangle.data.network.createLanHttpClient
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -39,8 +39,41 @@ class PeerNetworkController(
     )
     val state: StateFlow<PeerNetworkState> = _state.asStateFlow()
 
+    init {
+        initializeLocalNode()
+    }
+
+    private fun initializeLocalNode() {
+        backgroundScope.launch(Dispatchers.IO) {
+            runCatching { refreshLocalNodeInfo() }
+        }
+    }
+
     suspend fun refreshLocalNodeInfo() {
-        val updatedLocal = serverBridge?.buildLocalNodeInfo() ?: _state.value.localNode.copy(
+        val currentLocal = _state.value.localNode
+        val needsDeviceInfo = currentLocal.deviceId == DEFAULT_DEVICE_ID ||
+            currentLocal.ipAddress.isBlank() ||
+            currentLocal.ipAddress == "127.0.0.1"
+        val probedInfo = if (needsDeviceInfo) runCatching { getLocalDeviceInfo() }.getOrNull() else null
+        val refreshedIp = probedInfo?.localIpAddress?.trim()?.takeIf { it.isNotBlank() }
+            ?: currentLocal.ipAddress
+        val updatedLocal = serverBridge?.buildLocalNodeInfo() ?: currentLocal.copy(
+            deviceId = if (currentLocal.deviceId == DEFAULT_DEVICE_ID) {
+                probedInfo?.deviceId ?: currentLocal.deviceId
+            } else {
+                currentLocal.deviceId
+            },
+            deviceName = if (currentLocal.deviceId == DEFAULT_DEVICE_ID) {
+                probedInfo?.deviceName ?: currentLocal.deviceName
+            } else {
+                currentLocal.deviceName
+            },
+            platform = if (currentLocal.deviceId == DEFAULT_DEVICE_ID) {
+                probedInfo?.platformName ?: currentLocal.platform
+            } else {
+                currentLocal.platform
+            },
+            ipAddress = refreshedIp,
             isHostingAi = _state.value.isHostingAiEnabled
         )
         _state.update {
@@ -59,12 +92,14 @@ class PeerNetworkController(
             return
         }
         if (enabled) {
-            val port = _state.value.localNode.port
-            val started = bridge.start(port)
+            val preferredPort = _state.value.localNode.port
+            val started = bridge.start(preferredPort)
+            val boundPort = bridge.activePort
             _state.update {
                 it.copy(
                     serverRunning = started,
-                    error = if (!started) "Could not bind port $port" else null
+                    localNode = it.localNode.copy(port = boundPort),
+                    error = if (!started) "Could not bind port $preferredPort" else null
                 )
             }
             backgroundScope.launch { refreshLocalNodeInfo() }
@@ -98,11 +133,23 @@ class PeerNetworkController(
         }
     }
 
-    fun updateRemoteEndpoint(ip: String, port: Int = 8462) {
+    fun updateRemoteEndpoint(ip: String, port: Int = PeerNetworkConstants.DEFAULT_PORT) {
+        val raw = ip.trim()
+        val parsedHost: String
+        val parsedPort: Int
+        if (raw.contains(':') && !raw.startsWith('[')) {
+            val hostPart = raw.substringBeforeLast(':').trim()
+            val portPart = raw.substringAfterLast(':').trim().toIntOrNull()
+            parsedHost = hostPart
+            parsedPort = (portPart ?: port).coerceIn(1, 65535)
+        } else {
+            parsedHost = raw
+            parsedPort = port.coerceIn(1, 65535)
+        }
         _state.update {
             it.copy(
-                remoteHostIp = ip.trim(),
-                remotePort = port.coerceIn(1, 65535),
+                remoteHostIp = parsedHost,
+                remotePort = parsedPort,
                 error = null
             )
         }
@@ -135,11 +182,16 @@ class PeerNetworkController(
 
     suspend fun connectToPeer(autoTriggerSync: Boolean = true): Result<PeerNodeInfo> {
         val current = _state.value
-        val host = current.remoteHostIp.trim()
+        val rawInput = current.remoteHostIp.trim()
+        val host = if (rawInput.contains(':')) rawInput.substringBeforeLast(':').trim() else rawInput
+        val explicitPort = if (rawInput.contains(':')) rawInput.substringAfterLast(':').trim().toIntOrNull() else null
+        val targetPort = (explicitPort ?: current.remotePort).coerceIn(1, 65535)
+
         if (host.isBlank()) {
             val err = IllegalArgumentException("Peer IP address is blank")
             _state.update {
                 it.copy(
+                    isConnecting = false,
                     connectedPeer = null,
                     lastPingLatencyMs = null,
                     error = err.message
@@ -148,17 +200,52 @@ class PeerNetworkController(
             return Result.failure(err)
         }
 
+        _state.update {
+            it.copy(
+                isConnecting = true,
+                remoteHostIp = host,
+                remotePort = targetPort,
+                error = null,
+                scanStatusMessage = "Connecting to $host:$targetPort…"
+            )
+        }
+
         val mark = TimeSource.Monotonic.markNow()
         return runCatching {
-            withTimeout(5_000L.milliseconds) {
-                transport.getPeerInfo(host, current.remotePort)
+            val candidatePorts = listOf(targetPort, PeerNetworkConstants.DEFAULT_PORT, PeerNetworkConstants.FALLBACK_PORT).distinct()
+            var lastError: Throwable? = null
+            var connectedInfo: PeerNodeInfo? = null
+            var connectedPort = targetPort
+            for (portCandidate in candidatePorts) {
+                val attempt = runCatching {
+                    withTimeout(4_000L.milliseconds) {
+                        transport.getPeerInfo(host, portCandidate)
+                    }
+                }
+                if (attempt.isSuccess) {
+                    connectedInfo = attempt.getOrThrow()
+                    connectedPort = portCandidate
+                    break
+                } else {
+                    lastError = attempt.exceptionOrNull()
+                }
+            }
+            val resolved = connectedInfo ?: throw (lastError ?: IllegalStateException("No response from $host:$targetPort"))
+            if (resolved.ipAddress.isBlank() || resolved.ipAddress == "127.0.0.1") {
+                resolved.copy(ipAddress = host, port = connectedPort)
+            } else {
+                resolved.copy(port = connectedPort)
             }
         }.onSuccess { peerInfo ->
             val latencyMs = mark.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
             _state.update {
                 it.copy(
+                    isConnecting = false,
                     connectedPeer = peerInfo,
+                    remoteHostIp = peerInfo.ipAddress,
+                    remotePort = peerInfo.port,
                     lastPingLatencyMs = latencyMs,
+                    scanStatusMessage = "Connected to ${peerInfo.deviceName} (${peerInfo.ipAddress}:${peerInfo.port})",
                     useRemoteAi = if (peerInfo.isHostingAi) it.useRemoteAi else false,
                     error = null
                 )
@@ -169,10 +256,12 @@ class PeerNetworkController(
         }.onFailure { error ->
             _state.update {
                 it.copy(
+                    isConnecting = false,
                     connectedPeer = null,
                     useRemoteAi = false,
                     lastPingLatencyMs = null,
-                    error = error.message ?: "Unable to connect to $host:${current.remotePort}"
+                    scanStatusMessage = null,
+                    error = "Could not connect to $host:$targetPort (${error.message ?: "Ensure Local Peer Server is enabled on peer"})"
                 )
             }
         }
@@ -233,42 +322,71 @@ class PeerNetworkController(
     }
 
     suspend fun scanForNearbyPeers(): List<PeerNodeInfo> {
+        _state.update {
+            it.copy(
+                isScanningPeers = true,
+                scanStatusMessage = "Scanning local Wi-Fi subnet…",
+                error = null
+            )
+        }
+
+        runCatching { refreshLocalNodeInfo() }
+
         val current = _state.value
         val localNode = current.localNode
-        val localIp = localNode.ipAddress.trim()
+        val localIp = localNode.ipAddress.trim().takeIf { it.isNotBlank() && it != "127.0.0.1" }
+            ?: runCatching { getLocalDeviceInfo().localIpAddress.trim() }.getOrDefault(localNode.ipAddress.trim())
         val subnetPrefix = extractPrivateSubnetPrefix(localIp)
         if (subnetPrefix == null) {
             _state.update {
                 it.copy(
                     isScanningPeers = false,
                     discoveredPeers = emptyList(),
-                    error = "Local IP ($localIp) is not on a private /24 Wi-Fi subnet"
+                    scanStatusMessage = null,
+                    error = "Local IP ($localIp) is not on a private Wi-Fi subnet. Enter peer IP manually below."
                 )
             }
             return emptyList()
         }
 
-        _state.update { it.copy(isScanningPeers = true, error = null) }
         val semaphore = Semaphore(32)
-        val probePort = current.remotePort
+        val primaryPort = current.remotePort.takeIf { it > 0 } ?: 8462
+        val fallbackPort = if (primaryPort == 8462) 8463 else 8462
+
+        // Build candidate list: all 1..254 on subnet, plus 10.0.2.2 (Android Emulator host) and localIp on alternate port (Simulator/Desktop co-hosted)
+        val candidateTargets = buildList {
+            if (localIp.startsWith("10.0.2.")) {
+                add("10.0.2.2" to primaryPort)
+                add("10.0.2.2" to fallbackPort)
+            }
+            add(localIp to fallbackPort)
+            add(localIp to primaryPort)
+            for (hostOctet in 1..254) {
+                val candidateIp = "$subnetPrefix$hostOctet"
+                if (candidateIp != localIp) {
+                    add(candidateIp to primaryPort)
+                }
+            }
+        }
 
         val discovered = coroutineScope {
-            (1..254).map { hostOctet ->
-                val candidateIp = "$subnetPrefix$hostOctet"
+            candidateTargets.map { (candidateIp, portToProbe) ->
                 async {
-                    if (candidateIp == localIp) return@async null
+                    if (candidateIp == localIp && portToProbe == localNode.port && current.serverRunning) {
+                        return@async null
+                    }
                     semaphore.withPermit {
                         runCatching {
-                            withTimeout(300L.milliseconds) {
-                                transport.getPeerInfo(candidateIp, probePort)
+                            withTimeout(450L.milliseconds) {
+                                transport.getPeerInfo(candidateIp, portToProbe)
                             }
                         }.getOrNull()?.takeIf { peer ->
                             peer.deviceId != localNode.deviceId
                         }?.let { peer ->
                             if (peer.ipAddress.isBlank() || peer.ipAddress == "127.0.0.1") {
-                                peer.copy(ipAddress = candidateIp, port = probePort)
+                                peer.copy(ipAddress = candidateIp, port = portToProbe)
                             } else {
-                                peer
+                                peer.copy(port = portToProbe)
                             }
                         }
                     }
@@ -276,10 +394,17 @@ class PeerNetworkController(
             }.awaitAll().filterNotNull().distinctBy { it.deviceId }
         }
 
+        val statusMsg = if (discovered.isNotEmpty()) {
+            "Found ${discovered.size} nearby device(s) on ${subnetPrefix}0/24"
+        } else {
+            "No peers found on ${subnetPrefix}0/24 — ensure Local Peer Server is ON on the other device"
+        }
+
         _state.update {
             it.copy(
                 isScanningPeers = false,
-                discoveredPeers = discovered
+                discoveredPeers = discovered,
+                scanStatusMessage = statusMsg
             )
         }
         return discovered
@@ -299,20 +424,14 @@ class PeerNetworkController(
     }
 
     companion object {
+        private const val DEFAULT_DEVICE_ID = "local-node"
+
         fun defaultLocalNodeInfo(): PeerNodeInfo {
-            val info = runCatching { getLocalDeviceInfo() }.getOrElse {
-                LocalDeviceInfo(
-                    deviceId = "local-node",
-                    deviceName = "Tangle Device",
-                    platformName = "Desktop",
-                    localIpAddress = "127.0.0.1"
-                )
-            }
             return PeerNodeInfo(
-                deviceId = info.deviceId,
-                deviceName = info.deviceName,
-                platform = info.platformName,
-                ipAddress = info.localIpAddress,
+                deviceId = DEFAULT_DEVICE_ID,
+                deviceName = "Tangle Device",
+                platform = "Unknown",
+                ipAddress = "127.0.0.1",
                 port = 8462,
                 isHostingAi = false,
                 reasoningReady = false,

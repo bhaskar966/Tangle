@@ -4,9 +4,9 @@ import com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceActionsToolImpl
 import com.bhaskar.tangle.data.tools.SuggestSpaceToolImpl
 import com.bhaskar.tangle.data.tools.SummarizeSpaceToolImpl
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.ModelRole
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
 import com.bhaskar.tangle.domain.tools.SpaceActionType
@@ -23,7 +23,7 @@ class AgentToolsValidationTest {
 
     private class RecordingInferenceClient(
         var resultToReturn: InferenceResult = InferenceResult.Success("none", null)
-    ) : OnDeviceInferenceClient {
+    ) : BaseOnDeviceInferenceClient() {
         override val isAvailable: Boolean = true
         var callCount: Int = 0
         var lastPrompt: String? = null
@@ -52,7 +52,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceTool_trims_and_matches_candidate_case_insensitively() = runBlocking {
+    fun suggestSpaceToolMatchesCandidateCaseInsensitively() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("  japan trip  ", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -61,7 +61,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceTool_strips_markdown_prefixes_and_quotes() = runBlocking {
+    fun suggestSpaceToolStripsMarkdownPrefixes() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("Answer: **\"Cloud Billing\"**.", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -70,7 +70,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceTool_rejects_hallucinated_or_chatty_responses_not_in_candidate_list() = runBlocking {
+    fun suggestSpaceToolRejectsHallucinations() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success("I think this note belongs in Japan Trip because of Tokyo", null)
         )
@@ -81,7 +81,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceTool_skips_LLM_call_when_candidate_list_is_empty() = runBlocking {
+    fun suggestSpaceToolSkipsLlmWhenCandidatesEmpty() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("Japan Trip", null))
         val tool = SuggestSpaceToolImpl(client)
 
@@ -91,7 +91,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceTool_handles_Unavailable_and_Error_gracefully() = runBlocking {
+    fun suggestSpaceToolHandlesErrorsGracefully() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Unavailable("Model not downloaded"))
         val tool = SuggestSpaceToolImpl(client)
         assertNull(tool.execute(SuggestSpaceInput("Note", listOf("Work"))).suggestedName)
@@ -101,7 +101,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SummarizeSpaceTool_cleans_markdown_prefixes_and_caps_word_length() = runBlocking {
+    fun summarizeSpaceToolCleansMarkdownAndCapsLength() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success("Title: **Japan Trip Flight Itinerary Extra Words**\nSecond line ignored", null)
         )
@@ -112,7 +112,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SummarizeSpaceTool_returns_empty_string_on_none_or_Unavailable_so_fallback_naming_activates() = runBlocking {
+    fun summarizeSpaceToolFallsBackToDefaultNaming() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("none", null))
         val tool = SummarizeSpaceToolImpl(client)
         assertEquals("", tool.execute(SummarizeSpaceInput(listOf("Sample note"))).description)
@@ -122,7 +122,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun AnswerFromContextTool_expands_short_follow_up_question_using_last_User_turn() = runBlocking {
+    fun answerToolExpandsShortFollowUp() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Success("You are flying to Tokyo Narita.", null))
         val tool = AnswerFromContextToolImpl(client)
 
@@ -144,7 +144,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun AnswerFromContextTool_strips_roleplay_continuation_markers() = runBlocking {
+    fun answerToolStripsRoleplayMarkers() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success(
                 "You are staying at Shibuya Stream Hotel Tokyo.\nQuestion: What is the price?\nAnswer: $200",
@@ -163,7 +163,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun AnswerFromContextTool_returns_graceful_snippet_fallback_when_model_is_unavailable() = runBlocking {
+    fun answerToolReturnsSnippetFallbackWhenUnavailable() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Unavailable("Model missing"))
         val tool = AnswerFromContextToolImpl(client)
 
@@ -178,7 +178,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceActionsTool_invokes_InferenceClient_with_ModelRole_ACTION_and_parses_pipe_lines() = runBlocking {
+    fun suggestSpaceActionsToolParsesActionPipes() = runBlocking {
         val client = RecordingInferenceClient(
             InferenceResult.Success(
                 """
@@ -212,7 +212,7 @@ class AgentToolsValidationTest {
     }
 
     @Test
-    fun SuggestSpaceActionsTool_falls_back_to_deterministic_regex_actions_when_model_unavailable_or_malformed() = runBlocking {
+    fun suggestSpaceActionsToolFallsBackToRegex() = runBlocking {
         val client = RecordingInferenceClient(InferenceResult.Unavailable("No model"))
         val tool = SuggestSpaceActionsToolImpl(client)
 
@@ -235,5 +235,33 @@ class AgentToolsValidationTest {
 
         val sumAction = out.actions.first { it.actionType == SpaceActionType.SUM_EXPENSES }
         assertTrue(sumAction.payload.contains("$630.50"))
+    }
+
+    @Test
+    fun suggestSpaceActionsToolFormatsDeepLinks() = runBlocking {
+        val client = RecordingInferenceClient(InferenceResult.Unavailable("No model"))
+        val tool = SuggestSpaceActionsToolImpl(client)
+
+        val amazonOut = tool.execute(
+            SuggestSpaceActionsInput(
+                spaceName = "Shopping",
+                itemSnippets = listOf("Ordered ergonomic keyboard on amazon.com/orders invoice $89.00")
+            )
+        )
+        val amazonLink = amazonOut.actions.firstOrNull { it.actionType == SpaceActionType.OPEN_LINK }
+        assertTrue(amazonLink != null, "Expected OPEN_LINK action for Amazon")
+        assertEquals("Open Amazon Order", amazonLink.label)
+        assertTrue(amazonLink.payload.startsWith("https://amazon.com/orders"))
+
+        val airlineOut = tool.execute(
+            SuggestSpaceActionsInput(
+                spaceName = "Flight to Warsaw",
+                itemSnippets = listOf("LOT Polish Airlines check in at lot.com/my-booking PNR: LOT772")
+            )
+        )
+        val airlineLink = airlineOut.actions.firstOrNull { it.actionType == SpaceActionType.OPEN_LINK }
+        assertTrue(airlineLink != null, "Expected OPEN_LINK action for LOT airline")
+        assertEquals("Open Flight Manager", airlineLink.label)
+        assertTrue(airlineLink.payload.startsWith("https://lot.com/my-booking"))
     }
 }

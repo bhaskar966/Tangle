@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class TopLevelBackStackTest {
 
     @Test
-    fun chat_back_pops_to_space_detail_then_spaces_then_inbox_without_closing_early() {
+    fun navigatesBackThroughHierarchyWithoutClosingEarly() {
         val stack = TopLevelBackStack<Screen>(Screen.Inbox)
         assertEquals(Screen.Inbox, stack.currentKey)
         assertFalse(stack.canGoBack)
@@ -37,6 +37,27 @@ class TopLevelBackStackTest {
         // Back from Spaces tab -> Inbox tab
         assertTrue(stack.removeLast())
         assertEquals(Screen.Inbox, stack.currentKey)
+        assertFalse(stack.canGoBack)
+    }
+
+    @Test
+    fun navigatesThroughSearchRootSeamlessly() {
+        val stack = TopLevelBackStack<Screen>(Screen.Search)
+        assertEquals(Screen.Search, stack.currentKey)
+        assertFalse(stack.canGoBack)
+
+        stack.addTopLevel(Screen.Inbox)
+        assertEquals(Screen.Inbox, stack.currentKey)
+        assertTrue(stack.canGoBack)
+
+        stack.addTopLevel(Screen.Spaces)
+        assertEquals(Screen.Spaces, stack.currentKey)
+
+        assertTrue(stack.removeLast())
+        assertEquals(Screen.Inbox, stack.currentKey)
+
+        assertTrue(stack.removeLast())
+        assertEquals(Screen.Search, stack.currentKey)
         assertFalse(stack.canGoBack)
     }
 }

@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DesktopInferenceClient(
     private val modelsDir: File = File(System.getProperty("user.home"), ".tangle/models")
-) : OnDeviceInferenceClient {
+) : BaseOnDeviceInferenceClient() {
     private var engine: Engine? = null
     private val mutex = Mutex()
 
@@ -76,9 +76,9 @@ class DesktopInferenceClient(
                     session.generateContentStream(
                         listOf(InputData.Text(prompt)),
                         object : ResponseCallback {
-                            override fun onNext(chunk: String) {
+                            override fun onNext(response: String) {
                                 val shouldCancel = synchronized(sb) {
-                                    sb.append(chunk)
+                                    sb.append(response)
                                     val trimmed = sb.toString().trimStart()
                                     if (!cancelRequested && shouldStopGeneration(trimmed)) {
                                         cancelRequested = true

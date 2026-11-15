@@ -10,6 +10,9 @@ import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 
 class OverrideClusterUseCase(
     private val itemRepo: ItemRepository,
@@ -17,8 +20,8 @@ class OverrideClusterUseCase(
     private val vectorStore: VectorStoreRepository? = null,
     private val vectorEmbeddingClient: VectorEmbeddingClient? = null
 ) {
-    suspend fun execute(itemId: ItemId, targetSpaceId: SpaceId?) {
-        val item = itemRepo.getById(itemId) ?: return
+    suspend fun execute(itemId: ItemId, targetSpaceId: SpaceId?) = withContext(Dispatchers.IO) {
+        val item = itemRepo.getById(itemId) ?: return@withContext
         val oldSpaceId = item.spaceId
         val targetName = targetSpaceId?.let { spaceRepo?.getById(it)?.name } ?: "Unsorted"
         val explanation = (item.clusterExplanation ?: ClusterExplanation(emptyList(), null, DecisionMethod.USER_MANUAL)).copy(
@@ -32,9 +35,9 @@ class OverrideClusterUseCase(
         itemRepo.update(updatedItem)
         item.extractedText?.let { text ->
             val embedding = try {
-                vectorEmbeddingClient?.getEmbedding(text) ?: computeFallbackEmbedding(text)
+                vectorEmbeddingClient?.getEmbedding(text) ?: withContext(Dispatchers.Default) { computeFallbackEmbedding(text) }
             } catch (_: Throwable) {
-                computeFallbackEmbedding(text)
+                withContext(Dispatchers.Default) { computeFallbackEmbedding(text) }
             }
             vectorStore?.storeEmbedding(itemId, embedding, targetSpaceId)
         }

@@ -1,11 +1,12 @@
 package com.bhaskar.tangle.di
 
 import com.bhaskar.tangle.data.network.KtorPeerNetworkTransport
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
+import com.bhaskar.tangle.domain.network.PeerNetworkTransport
 import com.bhaskar.tangle.data.parsing.ContentExtractorFactory
 import com.bhaskar.tangle.data.parsing.createContentExtractorFactory
 import com.bhaskar.tangle.data.persistence.ChatDao
 import com.bhaskar.tangle.data.persistence.InMemoryVectorStoreRepository
+import com.bhaskar.tangle.data.persistence.RoomChatRepository
 import com.bhaskar.tangle.data.persistence.RoomItemRepository
 import com.bhaskar.tangle.data.persistence.RoomSpaceRepository
 import com.bhaskar.tangle.data.persistence.TangleDatabase
@@ -21,7 +22,7 @@ import com.bhaskar.tangle.domain.inference.LanInferenceController
 import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
-import com.bhaskar.tangle.domain.inference.createLanHttpClient
+import com.bhaskar.tangle.data.network.createLanHttpClient
 import com.bhaskar.tangle.domain.inference.getModelDownloader
 import com.bhaskar.tangle.domain.inference.getVectorEmbeddingClient
 import com.bhaskar.tangle.domain.model.ItemId
@@ -30,6 +31,7 @@ import com.bhaskar.tangle.domain.network.PeerNetworkController
 import com.bhaskar.tangle.domain.network.PeerServerBridge
 import com.bhaskar.tangle.domain.network.PeerSyncEngine
 import com.bhaskar.tangle.domain.network.TanglePeerServer
+import com.bhaskar.tangle.domain.repository.ChatRepository
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
@@ -48,12 +50,16 @@ import com.bhaskar.tangle.domain.usecase.ExplainClusteringUseCase
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.usecase.ScopedChatUseCase
+import com.bhaskar.tangle.presentation.app.AppViewModel
 import com.bhaskar.tangle.presentation.chat.ChatViewModel
 import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel
 import com.bhaskar.tangle.presentation.inbox.InboxViewModel
+import com.bhaskar.tangle.presentation.search.SearchViewModel
 import com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel
 import com.bhaskar.tangle.presentation.spaces.SpacesViewModel
 import org.koin.core.module.dsl.factoryOf
+import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
@@ -69,7 +75,13 @@ val appModule = module {
 
     // Repositories
     single<ItemRepository> { RoomItemRepository(get()) }
-    single<SpaceRepository> { RoomSpaceRepository(get(), runCatching { get<ChatDao>() }.getOrNull()) }
+    single<ChatRepository> { RoomChatRepository(get()) }
+    single<SpaceRepository> {
+        RoomSpaceRepository(
+            get(),
+            runCatching { get<ChatDao>() }.getOrNull()
+        )
+    }
     single<VectorStoreRepository> { InMemoryVectorStoreRepository(get()) }
 
     // Parsing, Peer Mesh Network & Inference Clients
@@ -84,7 +96,8 @@ val appModule = module {
             itemRepo = get(),
             vectorStore = get(),
             chatDao = runCatching { get<ChatDao>() }.getOrNull(),
-            transport = get()
+            transport = get(),
+            chatRepository = runCatching { get<ChatRepository>() }.getOrNull()
         )
     }
     single<PeerServerBridge> {
@@ -137,7 +150,7 @@ val appModule = module {
 
     // Use Cases
     factoryOf(::CaptureItemUseCase)
-    single { ProcessItemUseCase(get(), get(), get(), get(), getOrNull()) }
+    single { ProcessItemUseCase(get(), get(), get(), get(), getOrNull(), getOrNull<CompositeInferenceClient>()) }
     factory {
         ClusterItemUseCase(
             vectorStore = get(),
@@ -156,15 +169,36 @@ val appModule = module {
     factoryOf(::ExplainClusteringUseCase)
 
     // ViewModels
-    factory { (spaceId: SpaceId) ->
-        ChatViewModel(spaceId, get(), get(), getOrNull())
+    viewModel {
+        AppViewModel(
+            spaceRepo = get(),
+            captureItemUseCase = get(),
+            processItemUseCase = get(),
+            itemProcessingScheduler = get(),
+            modelDownloader = get(),
+            peerController = get(),
+            compositeClient = get(),
+            clipboardPasteHandler = get(),
+            chatRepository = getOrNull()
+        )
     }
-    factory { (itemId: ItemId) ->
+    viewModel { (spaceId: SpaceId) ->
+        ChatViewModel(
+            spaceId = spaceId,
+            scopedChatUseCase = get(),
+            vectorEmbeddingClient = get(),
+            chatRepository = getOrNull(),
+            itemRepository = getOrNull(),
+            spaceRepository = getOrNull()
+        )
+    }
+    viewModel { (itemId: ItemId) ->
         ClusterExplainViewModel(itemId, get())
     }
-    factoryOf(::InboxViewModel)
-    factoryOf(::SpacesViewModel)
-    factory { (spaceId: SpaceId) ->
+    viewModelOf(::InboxViewModel)
+    viewModelOf(::SearchViewModel)
+    viewModelOf(::SpacesViewModel)
+    viewModel { (spaceId: SpaceId) ->
         SpaceDetailViewModel(
             spaceId = spaceId,
             spaceRepo = get(),

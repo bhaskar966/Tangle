@@ -1,6 +1,5 @@
-@file:Suppress("DEPRECATION")
 package com.bhaskar.tangle.domain.util
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 expect fun getCurrentInstant(): Instant

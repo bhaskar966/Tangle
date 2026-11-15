@@ -1,12 +1,12 @@
-@file:Suppress("DEPRECATION")
 package com.bhaskar.tangle.domain
 
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
+import com.bhaskar.tangle.domain.network.PeerNetworkTransport
 import com.bhaskar.tangle.data.persistence.ChatDao
 import com.bhaskar.tangle.data.persistence.ChatMessageEntity
 import com.bhaskar.tangle.domain.fakes.FakeItemRepository
 import com.bhaskar.tangle.domain.fakes.FakeSpaceRepository
 import com.bhaskar.tangle.domain.fakes.FakeVectorStoreRepository
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
 import com.bhaskar.tangle.domain.inference.CompositeVectorEmbeddingClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
@@ -15,7 +15,6 @@ import com.bhaskar.tangle.domain.inference.LanEmbedResponse
 import com.bhaskar.tangle.domain.inference.LanGenerateRequest
 import com.bhaskar.tangle.domain.inference.LanGenerateResponse
 import com.bhaskar.tangle.domain.inference.ModelRole
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.domain.model.ClusterExplanation
@@ -36,7 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -80,7 +79,7 @@ class PeerSyncAndMeshTest {
     }
 
     @Test
-    fun bidirectional_PeerSyncEngine_merge_converges_DeviceA_and_DeviceB_without_duplicates() = runBlocking {
+    fun bidirectionalSyncConvergesWithoutDuplicates() = runBlocking {
         val deviceA = DeviceNodeFixture(
             PeerNodeInfo(
                 deviceId = "dev-a",
@@ -299,7 +298,7 @@ class PeerSyncAndMeshTest {
     }
 
     @Test
-    fun universal_AI_routing_routes_REASONING_and_ACTION_to_hosting_peer_and_falls_back_on_disconnect() = runBlocking {
+    fun routesInferenceToHostPeerAndFallsBackOnDisconnect() = runBlocking {
         var peerReachable = true
         val recordedRolesOnPeer = mutableListOf<String>()
 
@@ -354,7 +353,7 @@ class PeerSyncAndMeshTest {
         }
 
         val localCalls = mutableListOf<ModelRole>()
-        val fakeLocalClient = object : OnDeviceInferenceClient {
+        val fakeLocalClient = object : BaseOnDeviceInferenceClient() {
             override val isAvailable: Boolean = true
             override var loadedRole: ModelRole? = null
             override suspend fun generateResponse(prompt: String, role: ModelRole): String {
@@ -423,7 +422,7 @@ class PeerSyncAndMeshTest {
     }
 
     @Test
-    fun scanForNearbyPeers_discovers_active_subnet_peers_and_filters_out_local_deviceId() = runBlocking {
+    fun discoversSubnetPeersAndFiltersSelf() = runBlocking {
         val localNode = PeerNodeInfo(
             deviceId = "self-device-id",
             deviceName = "My Pixel",

@@ -1,404 +1,424 @@
 package com.bhaskar.tangle
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
-import com.bhaskar.tangle.domain.inference.InferenceTelemetryState
-import com.bhaskar.tangle.domain.inference.ModelDownloadState
-import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.inference.ModelStatus
-import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_ID
+import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_NAME
 import com.bhaskar.tangle.domain.model.SpaceId
-import com.bhaskar.tangle.domain.network.PeerNetworkController
-import com.bhaskar.tangle.domain.network.PeerNetworkState
-import com.bhaskar.tangle.domain.usecase.ClusteringProgress
-import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
-import kotlinx.coroutines.launch
 import com.bhaskar.tangle.navigation.NavDisplay
 import com.bhaskar.tangle.navigation.PlatformBackHandler
 import com.bhaskar.tangle.navigation.TopLevelBackStack
 import com.bhaskar.tangle.navigation.entryProvider
+import com.bhaskar.tangle.presentation.app.AppIntent
+import com.bhaskar.tangle.presentation.app.AppState
+import com.bhaskar.tangle.presentation.app.AppViewModel
 import com.bhaskar.tangle.presentation.chat.ChatScreen
 import com.bhaskar.tangle.presentation.chat.ChatViewModel
 import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainSheet
 import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainViewModel
+import com.bhaskar.tangle.presentation.components.CircleIconButton
+import com.bhaskar.tangle.presentation.components.TangleDestination
+import com.bhaskar.tangle.presentation.components.TangleDock
+import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.components.TangleToast
 import com.bhaskar.tangle.presentation.inbox.InboxScreen
 import com.bhaskar.tangle.presentation.inbox.InboxViewModel
-import com.bhaskar.tangle.presentation.models.ModelSettingsDialog
+import com.bhaskar.tangle.presentation.models.ModelSettingsSheet
+import com.bhaskar.tangle.presentation.models.PeerMeshSheet
+import com.bhaskar.tangle.presentation.search.SearchScreen
+import com.bhaskar.tangle.presentation.search.SearchViewModel
 import com.bhaskar.tangle.presentation.spaces.SpaceDetailScreen
 import com.bhaskar.tangle.presentation.spaces.SpaceDetailViewModel
 import com.bhaskar.tangle.presentation.spaces.SpacesIntent
 import com.bhaskar.tangle.presentation.spaces.SpacesScreen
 import com.bhaskar.tangle.presentation.spaces.SpacesViewModel
-import org.koin.compose.koinInject
+import com.bhaskar.tangle.presentation.theme.SpacePigment
+import com.bhaskar.tangle.presentation.theme.TangleTheme
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.btn_back
+import tangle.shared.generated.resources.on_device
 
 sealed interface Screen {
     data object Inbox : Screen
     data object Spaces : Screen
+    data object Search : Screen
     data class SpaceDetail(val spaceId: SpaceId) : Screen
-    data class Chat(val spaceId: SpaceId) : Screen
+    data class Chat(val spaceId: SpaceId, val initialQuery: String? = null) : Screen
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App(onPickFile: (() -> Unit)? = null) {
-    MaterialTheme {
+    TangleTheme {
         val navBackStack = remember { TopLevelBackStack<Screen>(Screen.Inbox) }
-        var explainingItemId by remember { mutableStateOf<ItemId?>(null) }
-        var showModelDialog by remember { mutableStateOf(false) }
+        val appViewModel = koinViewModel<AppViewModel>()
+        val inboxViewModel = koinViewModel<InboxViewModel>()
+        val spacesViewModel = koinViewModel<SpacesViewModel>()
+        val searchViewModel = koinViewModel<SearchViewModel>()
+        val globalChatViewModel = koinViewModel<ChatViewModel>(
+            key = GLOBAL_SPACE_ID
+        ) { parametersOf(SpaceId(GLOBAL_SPACE_ID)) }
+        val appState by appViewModel.state.collectAsState()
 
-        val modelDownloader = koinInject<ModelDownloader>()
-        val modelStatus by modelDownloader.status.collectAsState()
-        val peerController = koinInject<PeerNetworkController>()
-        val peerState by peerController.state.collectAsState()
-        val compositeClient = koinInject<CompositeInferenceClient>()
-        val telemetry by compositeClient.telemetry.collectAsState()
-        val coroutineScope = rememberCoroutineScope()
-        val processItemUseCase = koinInject<ProcessItemUseCase>()
-        val clusteringProgress by processItemUseCase.clusteringProgress.collectAsState()
+        val fileKitPickerLauncher = rememberFilePickerLauncher(
+            type = FileKitType.File(),
+            mode = FileKitMode.Multiple()
+        ) { pickedFiles: List<PlatformFile>? ->
+            if (!pickedFiles.isNullOrEmpty()) {
+                appViewModel.handleIntent(AppIntent.IngestPickedFiles(pickedFiles))
+            }
+        }
+        val effectiveOnPickFile: () -> Unit = onPickFile ?: { fileKitPickerLauncher.launch() }
 
         val currentKey = navBackStack.currentKey
-        val isTopLevel = currentKey is Screen.Inbox || currentKey is Screen.Spaces
+        val isTopLevel = currentKey is Screen.Inbox ||
+            currentKey is Screen.Spaces ||
+            currentKey is Screen.Search ||
+            (currentKey is Screen.Chat && currentKey.spaceId.value == GLOBAL_SPACE_ID)
 
         Scaffold(
-            topBar = {
+            containerColor = TangleTheme.colors.background
+        ) { paddingValues ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .handlePasteShortcut { appViewModel.handleClipboardShortcutPaste() }
+            ) {
+                AppNavHost(
+                    navBackStack = navBackStack,
+                    appViewModel = appViewModel,
+                    inboxViewModel = inboxViewModel,
+                    spacesViewModel = spacesViewModel,
+                    searchViewModel = searchViewModel,
+                    globalChatViewModel = globalChatViewModel,
+                    appState = appState,
+                    effectiveOnPickFile = effectiveOnPickFile
+                )
+
                 if (isTopLevel) {
-                    AiTelemetryStatusBar(
-                        telemetry = telemetry,
-                        peerState = peerState,
-                        onOpenSettings = {
-                            modelDownloader.refreshStatus()
-                            coroutineScope.launch { peerController.refreshLocalNodeInfo() }
-                            showModelDialog = true
-                        },
-                        onEvictModel = {
-                            coroutineScope.launch {
-                                compositeClient.evictActiveModel()
+                    val destination = when (val key = navBackStack.currentKey) {
+                        Screen.Inbox -> TangleDestination.INBOX
+                        Screen.Spaces -> TangleDestination.SPACES
+                        Screen.Search -> TangleDestination.SEARCH
+                        is Screen.Chat -> if (key.spaceId.value == GLOBAL_SPACE_ID) TangleDestination.ASK_AI else TangleDestination.INBOX
+                        else -> TangleDestination.INBOX
+                    }
+                    TangleDock(
+                        currentDestination = destination,
+                        onNavigate = { dest ->
+                            when (dest) {
+                                TangleDestination.INBOX -> navBackStack.addTopLevel(Screen.Inbox)
+                                TangleDestination.SPACES -> navBackStack.addTopLevel(Screen.Spaces)
+                                TangleDestination.SEARCH -> navBackStack.addTopLevel(Screen.Search)
+                                TangleDestination.ASK_AI -> navBackStack.addTopLevel(Screen.Chat(SpaceId(GLOBAL_SPACE_ID)))
                             }
-                        }
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
-            },
-            bottomBar = {
-                Column {
-                    if (clusteringProgress.isClustering) {
-                        ClusteringStatusBar(progress = clusteringProgress)
-                    }
-                    if (isTopLevel) {
-                        NavigationBar {
-                            NavigationBarItem(
-                                selected = navBackStack.topLevelKey == Screen.Inbox,
-                                onClick = { navBackStack.addTopLevel(Screen.Inbox) },
-                                icon = { Text("🏠") },
-                                label = { Text("Inbox") }
-                            )
-                            NavigationBarItem(
-                                selected = navBackStack.topLevelKey == Screen.Spaces,
-                                onClick = { navBackStack.addTopLevel(Screen.Spaces) },
-                                icon = { Text("🗂️") },
-                                label = { Text("Spaces") }
-                            )
+
+                TangleToast(
+                    message = appState.toastMessage ?: "",
+                    visible = appState.toastMessage != null,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 96.dp)
+                )
+            }
+        }
+
+        AppGlobalOverlays(
+            appViewModel = appViewModel,
+            appState = appState
+        )
+    }
+}
+
+@Composable
+private fun AppNavHost(
+    navBackStack: TopLevelBackStack<Screen>,
+    appViewModel: AppViewModel,
+    inboxViewModel: InboxViewModel,
+    spacesViewModel: SpacesViewModel,
+    searchViewModel: SearchViewModel,
+    globalChatViewModel: ChatViewModel,
+    appState: AppState,
+    effectiveOnPickFile: () -> Unit
+) {
+    NavDisplay(
+        backStack = navBackStack.backStack,
+        onBack = { navBackStack.removeLast() },
+        entryProvider = entryProvider {
+            entry<Screen.Inbox> {
+                val state by inboxViewModel.state.collectAsState()
+                InboxScreen(
+                    state = state,
+                    onIntent = inboxViewModel::handleIntent,
+                    onItemLongPress = { appViewModel.handleIntent(AppIntent.ExplainItem(it)) },
+                    onOpenSpace = { spaceId -> navBackStack.add(Screen.SpaceDetail(spaceId)) },
+                    onPickFile = effectiveOnPickFile,
+                    stagedDraftText = appState.stagedClipboardText,
+                    onClearStagedDraft = { appViewModel.handleIntent(AppIntent.ClearStagedClipboardText) },
+                    modelStatus = appState.modelStatus,
+                    clusteringProgress = appState.clusteringProgress,
+                    onOpenModelDownload = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
+                    onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
+                    onAskAI = { query ->
+                        navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query))
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.Spaces> {
+                val state by spacesViewModel.state.collectAsState()
+                SpacesScreen(
+                    state = state,
+                    onIntent = { intent ->
+                        if (intent is SpacesIntent.OpenSpace) {
+                            navBackStack.add(Screen.SpaceDetail(intent.id))
+                        } else {
+                            spacesViewModel.handleIntent(intent)
                         }
+                    },
+                    onOpenModelDownload = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
+                    onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.Search> {
+                val state by searchViewModel.state.collectAsState()
+                SearchScreen(
+                    state = state,
+                    onIntent = searchViewModel::handleIntent,
+                    effects = searchViewModel.effects,
+                    onItemClick = { item ->
+                        if (item.spaceId != null) {
+                            navBackStack.add(Screen.SpaceDetail(item.spaceId))
+                        } else {
+                            appViewModel.handleIntent(AppIntent.ExplainItem(item.id))
+                        }
+                    },
+                    onSpaceClick = { spaceId ->
+                        navBackStack.add(Screen.SpaceDetail(spaceId))
+                    },
+                    onOpenSettings = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
+                    onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
+                    onAskQuery = { query ->
+                        navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query))
+                    },
+                    onShowToast = { msg -> appViewModel.handleIntent(AppIntent.ShowToast(msg)) },
+                    stagedDraftText = appState.stagedClipboardText,
+                    onClearStagedDraft = { appViewModel.handleIntent(AppIntent.ClearStagedClipboardText) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.SpaceDetail> { screen ->
+                val viewModel = koinViewModel<SpaceDetailViewModel>(
+                    key = screen.spaceId.value
+                ) { parametersOf(screen.spaceId) }
+                val state by viewModel.state.collectAsState()
+
+                SpaceDetailScreen(
+                    state = state,
+                    onBack = { navBackStack.removeLast() },
+                    onChat = { navBackStack.add(Screen.Chat(screen.spaceId)) },
+                    onItemLongPress = { appViewModel.handleIntent(AppIntent.ExplainItem(it)) },
+                    onItemUncluster = viewModel::unclusterItem,
+                    onItemDelete = viewModel::deleteItem,
+                    onIntent = viewModel::handleIntent,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.Chat> { screen ->
+                val isGlobal = screen.spaceId.value == GLOBAL_SPACE_ID
+                val viewModel = if (isGlobal) {
+                    globalChatViewModel
+                } else {
+                    koinViewModel<ChatViewModel>(
+                        key = screen.spaceId.value
+                    ) { parametersOf(screen.spaceId) }
+                }
+                val state by viewModel.state.collectAsState()
+                val space = appState.allSpaces.firstOrNull { it.id == screen.spaceId }
+                val displayName = if (isGlobal) GLOBAL_SPACE_NAME else (space?.name ?: "Space")
+                val pigment = if (isGlobal) SpacePigment.LILAC else (space?.let { SpacePigment.forSpace(it) } ?: SpacePigment.TANGERINE)
+
+                LaunchedEffect(screen.initialQuery) {
+                    if (!screen.initialQuery.isNullOrBlank()) {
+                        viewModel.sendInitialPromptIfPresent(screen.initialQuery)
                     }
                 }
-            }
-        ) { paddingValues ->
-            val rootModifier = Modifier.padding(paddingValues)
 
-            NavDisplay(
-                backStack = navBackStack.backStack,
-                onBack = { navBackStack.removeLast() },
-                entryProvider = entryProvider {
-                    entry<Screen.Inbox> {
-                        val viewModel = koinViewModel<InboxViewModel>()
-                        val state by viewModel.state.collectAsState()
-                        InboxScreen(
-                            state = state,
-                            onIntent = viewModel::handleIntent,
-                            onItemLongPress = { explainingItemId = it },
-                            onOpenSpace = { spaceId -> navBackStack.add(Screen.SpaceDetail(spaceId)) },
-                            onPickFile = onPickFile,
-                            modelStatus = modelStatus,
-                            clusteringProgress = clusteringProgress,
-                            onOpenModelDownload = {
-                                modelDownloader.refreshStatus()
-                                showModelDialog = true
+                Scaffold(
+                    topBar = {
+                        val onDeviceText = stringResource(Res.string.on_device)
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = formatChatHeader(displayName, onDeviceText),
+                                    style = TangleTheme.typography.title
+                                )
                             },
-                            modifier = rootModifier
-                        )
-                    }
-                    entry<Screen.Spaces> {
-                        val viewModel = koinViewModel<SpacesViewModel>()
-                        val state by viewModel.state.collectAsState()
-                        SpacesScreen(
-                            state = state,
-                            onIntent = { intent ->
-                                if (intent is SpacesIntent.OpenSpace) {
-                                    navBackStack.add(Screen.SpaceDetail(intent.id))
-                                } else {
-                                    viewModel.handleIntent(intent)
+                            navigationIcon = {
+                                if (!isGlobal || navBackStack.canGoBack) {
+                                    CircleIconButton(
+                                        icon = TangleIcons.ArrowLeft,
+                                        contentDescription = stringResource(Res.string.btn_back),
+                                        onClick = { navBackStack.removeLast() }
+                                    )
                                 }
                             },
-                            modifier = rootModifier
-                        )
-                    }
-                    entry<Screen.SpaceDetail> { screen ->
-                        val viewModel = koinViewModel<SpaceDetailViewModel>(
-                            key = screen.spaceId.value
-                        ) { parametersOf(screen.spaceId) }
-                        val state by viewModel.state.collectAsState()
-
-                        SpaceDetailScreen(
-                            state = state,
-                            onBack = { navBackStack.removeLast() },
-                            onChat = { navBackStack.add(Screen.Chat(screen.spaceId)) },
-                            onItemLongPress = { explainingItemId = it },
-                            onItemUncluster = viewModel::unclusterItem,
-                            onItemDelete = viewModel::deleteItem,
-                            onIntent = viewModel::handleIntent
-                        )
-                    }
-                    entry<Screen.Chat> { screen ->
-                        val viewModel = koinViewModel<ChatViewModel>(
-                            key = screen.spaceId.value
-                        ) { parametersOf(screen.spaceId) }
-                        val state by viewModel.state.collectAsState()
-
-                        Scaffold(
-                            topBar = {
-                                TopAppBar(
-                                    title = { Text("Chat with Space") },
-                                    navigationIcon = {
-                                        IconButton(onClick = { navBackStack.removeLast() }) {
-                                            Text("←")
-                                        }
-                                    },
-                                    actions = {
-                                        TextButton(onClick = {
-                                            modelDownloader.refreshStatus()
-                                            showModelDialog = true
-                                        }) {
-                                            Text(
-                                                when (modelStatus.llmState) {
-                                                    ModelDownloadState.DOWNLOADED -> "AI Ready"
-                                                    ModelDownloadState.DOWNLOADING -> "DL ${modelStatus.llmProgressPct}%"
-                                                    else -> "Download AI Model"
-                                                }
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                        ) { chatPadding ->
-                            ChatScreen(
-                                state = state,
-                                onIntent = viewModel::handleIntent,
-                                modifier = Modifier.padding(chatPadding)
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = TangleTheme.colors.surface,
+                                titleContentColor = TangleTheme.colors.textPrimary
                             )
-                        }
-                    }
-                }
-            )
-        }
-
-        if (explainingItemId != null) {
-            PlatformBackHandler(enabled = true) {
-                explainingItemId = null
-            }
-            val explainViewModel = koinViewModel<ClusterExplainViewModel>(
-                key = explainingItemId!!.value
-            ) {
-                parametersOf(explainingItemId)
-            }
-            val explainState by explainViewModel.state.collectAsState()
-            ClusterExplainSheet(
-                state = explainState,
-                onDismiss = { explainingItemId = null }
-            )
-        }
-
-        if (showModelDialog) {
-            PlatformBackHandler(enabled = true) {
-                showModelDialog = false
-            }
-            ModelSettingsDialog(
-                status = modelStatus,
-                onDownloadReasoning = { url ->
-                    modelDownloader.downloadModel(url, ModelStatus.DEFAULT_LLM_FILE)
-                },
-                onDeleteReasoning = {
-                    modelDownloader.deleteModel(ModelStatus.DEFAULT_LLM_FILE)
-                },
-                onDownloadAction = { url ->
-                    modelDownloader.downloadModel(url, ModelStatus.DEFAULT_ACTION_FILE)
-                },
-                onDeleteAction = {
-                    modelDownloader.deleteModel(ModelStatus.DEFAULT_ACTION_FILE)
-                },
-                onDownloadEmbedding = { url ->
-                    modelDownloader.downloadModel(url, ModelStatus.DEFAULT_EMBEDDING_FILE)
-                },
-                onDeleteEmbedding = {
-                    modelDownloader.deleteModel(ModelStatus.DEFAULT_EMBEDDING_FILE)
-                },
-                peerState = peerState,
-                onTogglePeerServer = { enabled ->
-                    peerController.setServerRunning(enabled)
-                },
-                onToggleHostAi = { enabled ->
-                    peerController.setHostingAiEnabled(enabled)
-                },
-                onUpdateRemoteIp = { ip ->
-                    peerController.updateRemoteEndpoint(ip)
-                    compositeClient.refreshTelemetry()
-                },
-                onConnectPeer = {
-                    coroutineScope.launch {
-                        peerController.connectToPeer()
-                        compositeClient.refreshTelemetry()
-                    }
-                },
-                onScanPeers = {
-                    coroutineScope.launch {
-                        peerController.scanForNearbyPeers()
-                    }
-                },
-                onSelectDiscoveredPeer = { peer ->
-                    coroutineScope.launch {
-                        peerController.updateRemoteEndpoint(peer.ipAddress, peer.port)
-                        peerController.connectToPeer()
-                        compositeClient.refreshTelemetry()
-                    }
-                },
-                onToggleUseRemoteAi = { enabled ->
-                    peerController.setUseRemoteAi(enabled)
-                    compositeClient.refreshTelemetry()
-                },
-                onToggleAutoSync = { enabled ->
-                    peerController.setAutoSyncEnabled(enabled)
-                },
-                onSyncNow = {
-                    coroutineScope.launch {
-                        peerController.syncWithConnectedPeer()
-                    }
-                },
-                onDismiss = { showModelDialog = false }
-            )
-        }
-    }
-}
-
-@Composable
-fun AiTelemetryStatusBar(
-    telemetry: InferenceTelemetryState,
-    peerState: PeerNetworkState,
-    onOpenSettings: () -> Unit,
-    onEvictModel: () -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                val roleBadge = telemetry.residentRole?.name ?: "IDLE"
-                val meshBadge = when {
-                    peerState.connectedPeer != null -> "Mesh: ${peerState.connectedPeer.deviceName}"
-                    peerState.serverRunning -> "Host:${peerState.localNode.port}"
-                    else -> null
-                }
-                val summaryLine = listOfNotNull(
-                    "🧠 ${telemetry.activeBackend}",
-                    "RAM: $roleBadge",
-                    meshBadge,
-                    telemetry.lastTaskSummary
-                ).joinToString(" • ")
-                Text(
-                    text = summaryLine,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (telemetry.residentRole != null) {
-                    TextButton(
-                        onClick = onEvictModel,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("Evict RAM", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                TextButton(
-                    onClick = onOpenSettings,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text("Models & Mesh", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ClusteringStatusBar(progress: ClusteringProgress) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        tonalElevation = 4.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val total = progress.totalInBatch
-            val currentStep = (progress.completedInBatch + 1).coerceAtMost(total.coerceAtLeast(1))
-            if (total > 1) {
-                LinearProgressIndicator(
-                    progress = { progress.completedInBatch.toFloat() / total.toFloat() },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
-                )
-                Text(
-                    text = if (total > 1) {
-                        "Clustering items into Spaces… ($currentStep/$total)"
-                    } else {
-                        "Clustering item into Space…"
+                        )
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                    containerColor = TangleTheme.colors.background
+                ) { chatPadding ->
+                    ChatScreen(
+                        state = state,
+                        onIntent = viewModel::handleIntent,
+                        spaceName = displayName,
+                        pigment = pigment,
+                        onItemClick = { item ->
+                            appViewModel.handleIntent(AppIntent.ExplainItem(item.id))
+                        },
+                        onSpaceClick = { spaceId ->
+                            navBackStack.add(Screen.SpaceDetail(spaceId))
+                        },
+                        modifier = Modifier.padding(chatPadding)
+                    )
+                }
             }
         }
+    )
+}
+
+@Composable
+private fun AppGlobalOverlays(
+    appViewModel: AppViewModel,
+    appState: AppState
+) {
+    val explainingItemId = appState.explainingItemId
+    if (explainingItemId != null) {
+        PlatformBackHandler(enabled = true) {
+            appViewModel.handleIntent(AppIntent.DismissExplainItem)
+        }
+        val explainViewModel = koinViewModel<ClusterExplainViewModel>(
+            key = explainingItemId.value
+        ) {
+            parametersOf(explainingItemId)
+        }
+        val explainState by explainViewModel.state.collectAsState()
+        ClusterExplainSheet(
+            state = explainState,
+            onDismiss = { appViewModel.handleIntent(AppIntent.DismissExplainItem) }
+        )
+    }
+
+    if (appState.showModelSheet) {
+        PlatformBackHandler(enabled = true) {
+            appViewModel.handleIntent(AppIntent.DismissModelSheet)
+        }
+        ModelSettingsSheet(
+            status = appState.modelStatus,
+            onDownloadReasoning = { url ->
+                appViewModel.handleIntent(AppIntent.DownloadModel(url, ModelStatus.DEFAULT_LLM_FILE))
+            },
+            onDeleteReasoning = {
+                appViewModel.handleIntent(AppIntent.DeleteModel(ModelStatus.DEFAULT_LLM_FILE))
+            },
+            onDownloadAction = { url ->
+                appViewModel.handleIntent(AppIntent.DownloadModel(url, ModelStatus.DEFAULT_ACTION_FILE))
+            },
+            onDeleteAction = {
+                appViewModel.handleIntent(AppIntent.DeleteModel(ModelStatus.DEFAULT_ACTION_FILE))
+            },
+            onDownloadEmbedding = { url ->
+                appViewModel.handleIntent(AppIntent.DownloadModel(url, ModelStatus.DEFAULT_EMBEDDING_FILE))
+            },
+            onDeleteEmbedding = {
+                appViewModel.handleIntent(AppIntent.DeleteModel(ModelStatus.DEFAULT_EMBEDDING_FILE))
+            },
+            onDismiss = { appViewModel.handleIntent(AppIntent.DismissModelSheet) }
+        )
+    }
+
+    if (appState.showPeerMeshSheet) {
+        PlatformBackHandler(enabled = true) {
+            appViewModel.handleIntent(AppIntent.DismissPeerMeshSheet)
+        }
+        PeerMeshSheet(
+            peerState = appState.peerState,
+            onTogglePeerServer = { enabled ->
+                appViewModel.handleIntent(AppIntent.TogglePeerServer(enabled))
+            },
+            onToggleHostAi = { enabled ->
+                appViewModel.handleIntent(AppIntent.ToggleHostAi(enabled))
+            },
+            onUpdateRemoteIp = { ip ->
+                appViewModel.handleIntent(AppIntent.UpdateRemoteIp(ip))
+            },
+            onConnectPeer = {
+                appViewModel.handleIntent(AppIntent.ConnectPeer)
+            },
+            onScanPeers = {
+                appViewModel.handleIntent(AppIntent.ScanPeers)
+            },
+            onSelectDiscoveredPeer = { peer ->
+                appViewModel.handleIntent(AppIntent.SelectDiscoveredPeer(peer))
+            },
+            onToggleUseRemoteAi = { enabled ->
+                appViewModel.handleIntent(AppIntent.ToggleUseRemoteAi(enabled))
+            },
+            onToggleAutoSync = { enabled ->
+                appViewModel.handleIntent(AppIntent.ToggleAutoSync(enabled))
+            },
+            onSyncNow = {
+                appViewModel.handleIntent(AppIntent.SyncNow)
+            },
+            onDismiss = { appViewModel.handleIntent(AppIntent.DismissPeerMeshSheet) }
+        )
     }
 }
+
+private fun Modifier.handlePasteShortcut(onPaste: () -> Boolean): Modifier =
+    onPreviewKeyEvent { event ->
+        if ((event.isMetaPressed || event.isCtrlPressed) && event.key == Key.V && event.type == KeyEventType.KeyDown) {
+            onPaste()
+        } else {
+            false
+        }
+    }
+
+private fun formatChatHeader(displayName: String, onDeviceText: String): String =
+    "$displayName · $onDeviceText"

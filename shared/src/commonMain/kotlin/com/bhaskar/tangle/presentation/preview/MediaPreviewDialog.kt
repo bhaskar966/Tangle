@@ -1,149 +1,420 @@
 package com.bhaskar.tangle.presentation.preview
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.platform.MediaPreviewData
 import com.bhaskar.tangle.domain.platform.decodeImageBitmap
 import com.bhaskar.tangle.domain.platform.loadMediaPreview
+import com.bhaskar.tangle.presentation.components.DotPulse
+import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.util.createClipEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.btn_close
+import tangle.shared.generated.resources.preview_loading
+import tangle.shared.generated.resources.preview_subtitle_format
+import tangle.shared.generated.resources.preview_unavailable
 
+/**
+ * Media and Fragment Preview Bottom Sheet:
+ * - 32 dp top radius sheet
+ * - Displays Title, Summarized Description, Visual Preview (Image / Web og:image / PDF / Spreadsheet),
+ *   and a "See Original" button to inspect the raw parsed webpage/document/OCR data.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MediaPreviewSheet(
+    item: Item,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var preview by remember(item.id) { mutableStateOf<MediaPreviewData?>(null) }
+
+    LaunchedEffect(item.id, item.rawStoragePath, item.extractedText) {
+        preview = withContext(Dispatchers.IO) {
+            loadMediaPreview(item)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = TangleTheme.colors.surface,
+        contentColor = TangleTheme.colors.ink,
+        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
+        modifier = modifier
+    ) {
+        MediaPreviewContent(
+            preview = preview,
+            fallbackContentType = item.contentType.name,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/**
+ * Compatibility entry-point delegating to MediaPreviewSheet.
+ */
 @Composable
 fun MediaPreviewDialog(
     item: Item,
     onDismiss: () -> Unit
 ) {
-    var preview by remember(item.id) { mutableStateOf<MediaPreviewData?>(null) }
+    MediaPreviewSheet(
+        item = item,
+        onDismiss = onDismiss
+    )
+}
 
-    LaunchedEffect(item.id, item.rawStoragePath, item.extractedText) {
-        preview = loadMediaPreview(item)
-    }
+@Composable
+fun MediaPreviewContent(
+    preview: MediaPreviewData?,
+    fallbackContentType: String = "DOCUMENT",
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
+    var showOriginalData by remember(preview?.title) { mutableStateOf(false) }
+    var copiedFeedback by remember { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = TangleTheme.dimens.spacing.xl)
+            .navigationBarsPadding()
+            .padding(bottom = TangleTheme.dimens.spacing.xl)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f),
-            shape = RoundedCornerShape(16.dp),
-            tonalElevation = 6.dp
+        // --- HEADER ---
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = preview?.title ?: "Loading preview…",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = preview?.title ?: stringResource(Res.string.preview_loading),
+                    style = TangleTheme.typography.headline.copy(fontWeight = FontWeight.SemiBold),
+                    color = TangleTheme.colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(Res.string.preview_subtitle_format, preview?.subtitle ?: fallbackContentType),
+                    style = TangleTheme.typography.caption,
+                    color = TangleTheme.colors.ink2
+                )
+            }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label, color = TangleTheme.colors.ink)
+            }
+        }
+
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = TangleTheme.colors.hairline,
+            modifier = Modifier.padding(vertical = TangleTheme.dimens.spacing.md)
+        )
+
+        // --- BODY ---
+        val current = preview
+        if (current == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                DotPulse(modifier = Modifier.size(36.dp))
+            }
+        } else {
+            var bitmap by remember(current.imageBytes) { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(current.imageBytes) {
+                bitmap = withContext(Dispatchers.Default) {
+                    current.imageBytes?.let { decodeImageBitmap(it) }
+                }
+            }
+            val loadedBitmap = bitmap
+            val summaryText = current.summaryDescription?.takeIf { it.isNotBlank() }
+                ?: current.textContent?.lines()?.take(3)?.joinToString(" ")?.takeIf { it.isNotBlank() }
+            val rawOriginalText = current.originalData?.takeIf { it.isNotBlank() }
+                ?: current.textContent?.takeIf { it.isNotBlank() }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+            ) {
+                // 1. Visual Preview Well (Image, Fetched Web og:image, or Rendered PDF Page)
+                if (loadedBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .background(TangleTheme.colors.surfaceSunken)
+                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .padding(TangleTheme.dimens.spacing.md),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = loadedBitmap,
+                            contentDescription = current.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp)
+                                .clip(RoundedCornerShape(TangleTheme.dimens.radius.sm))
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "${preview?.subtitle ?: item.contentType.name} • Read-Only Preview",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text("Close")
                     }
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                // Body
-                val current = preview
-                if (current == null) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else {
-                    val bitmap = remember(current.imageBytes) {
-                        current.imageBytes?.let { decodeImageBitmap(it) }
-                    }
+                // 2. Summarized Description / Overview Card (Always shown when available)
+                if (!summaryText.isNullOrBlank()) {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(TangleTheme.colors.surfaceSunken)
+                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (bitmap != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 180.dp, max = 460.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                    .padding(8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = current.title,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        if (current.tableRows.isNotEmpty()) {
-                            ReadOnlyTablePreview(rows = current.tableRows)
-                        }
-
-                        if (!current.textContent.isNullOrBlank()) {
-                            if (bitmap != null) {
-                                Text(
-                                    text = "Extracted Text",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = current.textContent,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontFamily = FontFamily.Monospace
-                                        ),
-                                        modifier = Modifier.padding(14.dp)
-                                    )
-                                }
-                            }
-                        } else if (bitmap == null && current.tableRows.isEmpty()) {
+                        Text(
+                            text = "Summary & Description",
+                            style = TangleTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                            color = TangleTheme.colors.ink2
+                        )
+                        SelectionContainer {
                             Text(
-                                text = "No previewable content found for this file.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = summaryText,
+                                style = TangleTheme.typography.body,
+                                color = TangleTheme.colors.ink
                             )
                         }
+
+                        if (current.signals.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                current.signals.forEach { (label, detail) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(TangleTheme.colors.surface)
+                                            .border(0.5.dp, TangleTheme.colors.hairline, RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "$label: $detail",
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.ink2
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Table preview for spreadsheets / CSVs
+                if (current.tableRows.isNotEmpty()) {
+                    ReadOnlyTablePreview(rows = current.tableRows)
+                }
+
+                // 4. Action Row: "See Original" (Parsed Data) + "Open Webpage" (for links)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!rawOriginalText.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (showOriginalData) TangleTheme.colors.ink else TangleTheme.colors.surfaceSunken)
+                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                                .clickable { showOriginalData = !showOriginalData }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = TangleIcons.FileText,
+                                    contentDescription = null,
+                                    tint = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (showOriginalData) "Hide Original Data" else "See Original",
+                                    style = TangleTheme.typography.label,
+                                    color = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink
+                                )
+                            }
+                        }
+                    }
+
+                    if (!current.sourceUrl.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(TangleTheme.colors.surfaceSunken)
+                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                                .clickable { runCatching { uriHandler.openUri(current.sourceUrl) } }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = TangleIcons.ExternalLink,
+                                    contentDescription = "Open Original Link",
+                                    tint = TangleTheme.colors.accentPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Open Webpage",
+                                    style = TangleTheme.typography.label,
+                                    color = TangleTheme.colors.ink
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. Expandable "See Original" Parsed Data Inspector
+                AnimatedVisibility(visible = showOriginalData && !rawOriginalText.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .background(TangleTheme.colors.surfaceSunken)
+                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .padding(TangleTheme.dimens.spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Original Parsed Data",
+                                style = TangleTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                color = TangleTheme.colors.ink2
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(TangleTheme.colors.surface)
+                                    .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
+                                    .clickable {
+                                        val toCopy = rawOriginalText.orEmpty()
+                                        coroutineScope.launch {
+                                            clipboard.setClipEntry(createClipEntry(toCopy))
+                                            copiedFeedback = true
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (copiedFeedback) "Copied" else "Copy Raw",
+                                    style = TangleTheme.typography.caption,
+                                    color = TangleTheme.colors.ink
+                                )
+                            }
+                        }
+
+                        SelectionContainer {
+                            Text(
+                                text = rawOriginalText.orEmpty(),
+                                style = TangleTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = TangleTheme.colors.ink
+                            )
+                        }
+                    }
+                }
+
+                if (loadedBitmap == null && current.tableRows.isEmpty() && summaryText.isNullOrBlank() && rawOriginalText.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = TangleTheme.dimens.spacing.xxl),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.preview_unavailable),
+                            style = TangleTheme.typography.body,
+                            color = TangleTheme.colors.ink2
+                        )
                     }
                 }
             }
@@ -156,21 +427,26 @@ private fun ReadOnlyTablePreview(rows: List<List<String>>) {
     val colCount = rows.maxOfOrNull { it.size } ?: 0
     if (colCount == 0) return
 
+    val borderColor = TangleTheme.colors.hairline
+    val headerBg = TangleTheme.colors.surfaceSunken
+    val zebraBg = TangleTheme.colors.surfaceSunken.copy(alpha = 0.45f)
+    val defaultBg = TangleTheme.colors.surface
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
     ) {
         rows.forEachIndexed { rowIdx, row ->
             val isHeader = rowIdx == 0
             Row(
                 modifier = Modifier.background(
                     when {
-                        isHeader -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                        rowIdx % 2 == 1 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-                        else -> MaterialTheme.colorScheme.surface
+                        isHeader -> headerBg
+                        rowIdx % 2 == 1 -> zebraBg
+                        else -> defaultBg
                     }
                 )
             ) {
@@ -179,23 +455,114 @@ private fun ReadOnlyTablePreview(rows: List<List<String>>) {
                     Box(
                         modifier = Modifier
                             .widthIn(min = 110.dp, max = 240.dp)
-                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .border(0.5.dp, borderColor)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         SelectionContainer {
                             Text(
                                 text = cellValue,
                                 style = if (isHeader) {
-                                    MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                    TangleTheme.typography.label.copy(fontWeight = FontWeight.Bold)
                                 } else {
-                                    MaterialTheme.typography.bodySmall
+                                    TangleTheme.typography.bodySmall
                                 },
-                                maxLines = 3
+                                color = TangleTheme.colors.ink,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Preview
+@Composable
+fun MediaPreviewTextPreview() {
+    val samplePreview = MediaPreviewData(
+        title = "Tangle System Architecture",
+        subtitle = "Markdown Document",
+        summaryDescription = "Overview of Tangle's local-first storage, FunctionGemma smart action generation, and semantic clustering via LiteRT embeddings.",
+        originalData = "# Tangle System Architecture\n\n- On-device local-first storage\n- FunctionGemma smart action generation\n- Semantic clustering via LiteRT embeddings",
+        textContent = "# Tangle System Architecture\n\n- On-device local-first storage\n- FunctionGemma smart action generation\n- Semantic clustering via LiteRT embeddings"
+    )
+    TangleTheme(darkTheme = false) {
+        Surface(
+            color = TangleTheme.colors.surface,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            MediaPreviewContent(
+                preview = samplePreview,
+                onDismiss = {}
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+fun MediaPreviewTablePreview() {
+    val samplePreview = MediaPreviewData(
+        title = "quarterly_budget.csv",
+        subtitle = "Spreadsheet Table",
+        summaryDescription = "Columns: Category, Q1 Allocation, Q2 Allocation — Compute: $12,000, Hardware: $8,500",
+        tableRows = listOf(
+            listOf("Category", "Q1 Allocation", "Q2 Allocation", "Status"),
+            listOf("Compute", "$12,000", "$14,500", "Approved"),
+            listOf("Hardware", "$8,500", "$6,000", "Pending"),
+            listOf("Tooling", "$2,100", "$2,100", "Active")
+        )
+    )
+    TangleTheme(darkTheme = false) {
+        Surface(
+            color = TangleTheme.colors.surface,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            MediaPreviewContent(
+                preview = samplePreview,
+                onDismiss = {}
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+fun MediaPreviewDarkPreview() {
+    val samplePreview = MediaPreviewData(
+        title = "quant_benchmarks.json",
+        subtitle = "JSON Raw Extract",
+        summaryDescription = "Gemma-2-2B-IT int4 quantization benchmark reaching 42.6 tokens/second.",
+        originalData = "{\n  \"model\": \"Gemma-2-2B-IT\",\n  \"quantization\": \"int4\",\n  \"tokens_per_second\": 42.6\n}",
+        textContent = "{\n  \"model\": \"Gemma-2-2B-IT\",\n  \"quantization\": \"int4\",\n  \"tokens_per_second\": 42.6\n}"
+    )
+    TangleTheme(darkTheme = true) {
+        Surface(
+            color = TangleTheme.colors.surface,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            MediaPreviewContent(
+                preview = samplePreview,
+                onDismiss = {}
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+fun MediaPreviewLoadingPreview() {
+    TangleTheme(darkTheme = false) {
+        Surface(
+            color = TangleTheme.colors.surface,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            MediaPreviewContent(
+                preview = null,
+                onDismiss = {}
+            )
         }
     }
 }

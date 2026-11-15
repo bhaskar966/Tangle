@@ -19,7 +19,7 @@ class ItemProcessingWorker(
         val itemIdStr = inputData.getString(KEY_ITEM_ID)
 
         return try {
-            processItemUseCase.executeAndDrainPending(itemIdStr?.let { ItemId(it) })
+            processItemUseCase.drainPendingQueue(itemIdStr?.let { ItemId(it) })
             Result.success()
         } catch (e: Throwable) {
             e.printStackTrace()

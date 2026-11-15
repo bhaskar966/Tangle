@@ -1,13 +1,13 @@
 package com.bhaskar.tangle.di
 
 import com.bhaskar.tangle.data.inference.IosInferenceClient
-import com.bhaskar.tangle.domain.inference.InferenceClient
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.platform.FileIngestor
 import com.bhaskar.tangle.domain.platform.IosFileIngestor
 import com.bhaskar.tangle.domain.platform.ItemProcessingScheduler
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
+import com.bhaskar.tangle.presentation.util.ClipboardPasteHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +24,7 @@ class IosItemProcessingScheduler(
         val useCase = processItemUseCaseProvider()
         if (!useCase.tryEnqueue(itemId)) return
         scope.launch {
-            useCase.executeAndDrainPending(itemId)
+            useCase.drainPendingQueue(itemId)
         }
     }
 }
@@ -32,6 +32,7 @@ class IosItemProcessingScheduler(
 actual fun platformModule(): Module = module {
     single<OnDeviceInferenceClient> { IosInferenceClient() }
     single<ItemProcessingScheduler> { IosItemProcessingScheduler { get() } }
+    single { ClipboardPasteHandler() }
     single { IosFileIngestor(get(), get()) }
     single<FileIngestor> { get<IosFileIngestor>() }
 }

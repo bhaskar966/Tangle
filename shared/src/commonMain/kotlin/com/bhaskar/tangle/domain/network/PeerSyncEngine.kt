@@ -1,7 +1,5 @@
-@file:Suppress("DEPRECATION")
 package com.bhaskar.tangle.domain.network
 
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
 import com.bhaskar.tangle.data.persistence.ChatDao
 import com.bhaskar.tangle.data.persistence.ChatMessageEntity
 import com.bhaskar.tangle.domain.model.ClusterExplanation
@@ -13,14 +11,26 @@ import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.MatchedSignal
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.repository.ChatRepository
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
+import com.bhaskar.tangle.domain.repository.StoredChatMessage
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Instant
+import kotlinx.coroutines.withContext
+import kotlin.time.Instant
 
+/**
+ * Synchronizes spaces, items, embeddings, and chat histories across local area network peers.
+ *
+ * Implements a conflict-free, state-based snapshot merge: entities are reconciled using immutable
+ * identity matching and timestamp-based last-write-wins convergence. Missing binary payloads
+ * are pulled on-demand from the peer's shared storage.
+ */
 class PeerSyncEngine(
     private val spaceRepo: SpaceRepository,
     private val itemRepo: ItemRepository,
@@ -28,11 +38,12 @@ class PeerSyncEngine(
     private val chatDao: ChatDao? = null,
     private val transport: PeerNetworkTransport? = null,
     private val fileExistsChecker: (String) -> Boolean = ::localFileExists,
-    private val sharedFileWriter: (String, ByteArray) -> String? = ::writeSharedItemFileBytes
+    private val sharedFileWriter: (String, ByteArray) -> String? = ::writeSharedItemFileBytes,
+    private val chatRepository: ChatRepository? = null
 ) {
     private val syncMutex = Mutex()
 
-    suspend fun buildLocalSnapshot(localNode: PeerNodeInfo? = null): SyncPayload {
+    suspend fun buildLocalSnapshot(localNode: PeerNodeInfo? = null): SyncPayload = withContext(Dispatchers.IO) {
         val spaces = spaceRepo.observeAll().first().map { space ->
             val createdMs = space.createdAt.toEpochMilliseconds()
             SyncSpaceDto(
@@ -70,19 +81,31 @@ class PeerSyncEngine(
             )
         }
 
-        val chats = runCatching { chatDao?.getAllMessages().orEmpty() }
-            .getOrDefault(emptyList())
-            .map { msg ->
-                SyncChatMessageDto(
-                    id = msg.id,
-                    spaceId = msg.spaceId,
-                    text = msg.text,
-                    isUser = msg.isUser,
-                    createdAt = msg.createdAt
-                )
+        val chats = runCatching {
+            if (chatRepository != null) {
+                chatRepository.getAllMessages().map { msg ->
+                    SyncChatMessageDto(
+                        id = msg.id,
+                        spaceId = msg.spaceId,
+                        text = msg.text,
+                        isUser = msg.isUser,
+                        createdAt = msg.createdAt
+                    )
+                }
+            } else {
+                chatDao?.getAllMessages().orEmpty().map { msg ->
+                    SyncChatMessageDto(
+                        id = msg.id,
+                        spaceId = msg.spaceId,
+                        text = msg.text,
+                        isUser = msg.isUser,
+                        createdAt = msg.createdAt
+                    )
+                }
             }
+        }.getOrDefault(emptyList())
 
-        return SyncPayload(
+        SyncPayload(
             sourceNode = localNode,
             spaces = spaces,
             items = items,
@@ -93,7 +116,8 @@ class PeerSyncEngine(
     suspend fun mergeSnapshot(
         remotePayload: SyncPayload,
         peerBaseUrl: String? = null
-    ): SyncMergeResponse = syncMutex.withLock {
+    ): SyncMergeResponse = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
         val localSpaces = spaceRepo.observeAll().first().associateBy { it.id.value }.toMutableMap()
         val spaceIdRemap = mutableMapOf<String, String>()
         var mergedSpaceCount = 0
@@ -242,18 +266,30 @@ class PeerSyncEngine(
         }
 
         var mergedChatCount = 0
-        if (chatDao != null) {
+        if (chatRepository != null || chatDao != null) {
             for (chatDto in remotePayload.chatMessages) {
                 val targetSpaceId = spaceIdRemap[chatDto.spaceId] ?: chatDto.spaceId
-                chatDao.insertMessage(
-                    ChatMessageEntity(
-                        id = chatDto.id,
-                        spaceId = targetSpaceId,
-                        text = chatDto.text,
-                        isUser = chatDto.isUser,
-                        createdAt = chatDto.createdAt
+                if (chatRepository != null) {
+                    chatRepository.insertMessage(
+                        StoredChatMessage(
+                            id = chatDto.id,
+                            spaceId = targetSpaceId,
+                            text = chatDto.text,
+                            isUser = chatDto.isUser,
+                            createdAt = chatDto.createdAt
+                        )
                     )
-                )
+                } else {
+                    chatDao?.insertMessage(
+                        ChatMessageEntity(
+                            id = chatDto.id,
+                            spaceId = targetSpaceId,
+                            text = chatDto.text,
+                            isUser = chatDto.isUser,
+                            createdAt = chatDto.createdAt
+                        )
+                    )
+                }
                 mergedChatCount++
             }
         }
@@ -275,6 +311,7 @@ class PeerSyncEngine(
             totalSpaces = finalSpaces.size,
             totalItems = finalItems.size
         )
+        }
     }
 
     private suspend fun resolveAndSyncSharedFileIfNeeded(

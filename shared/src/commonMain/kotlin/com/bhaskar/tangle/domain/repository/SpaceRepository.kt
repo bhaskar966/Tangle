@@ -10,4 +10,5 @@ interface SpaceRepository {
     fun observeAll(): Flow<List<Space>>
     suspend fun getById(id: SpaceId): Space?
     suspend fun delete(id: SpaceId)
+    suspend fun getAll(): List<Space>
 }

@@ -1,3 +1,10 @@
 package com.bhaskar.tangle.presentation.chat
 
-data class ChatMessage(val text: String, val isFromUser: Boolean)
+import com.bhaskar.tangle.domain.model.Item
+
+data class ChatMessage(
+    val text: String,
+    val isFromUser: Boolean,
+    val id: String = "",
+    val attachedItems: List<Item> = emptyList()
+)

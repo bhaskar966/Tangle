@@ -1,5 +1,7 @@
 package com.bhaskar.tangle.domain.inference
 
+import com.bhaskar.tangle.data.network.downloadWithKtor
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,6 +118,7 @@ class JvmModelDownloader : ModelDownloader {
             }
             ModelRole.ACTION -> {
                 File(modelsDir, ModelStatus.DEFAULT_ACTION_FILE).delete()
+                File(modelsDir, ModelStatus.LEGACY_ACTION_FILE).delete()
             }
             ModelRole.REASONING -> {
                 ModelStatus.findReasoningFileName(validFileNames())?.let { File(modelsDir, it).delete() }

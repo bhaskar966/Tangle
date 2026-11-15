@@ -1,18 +1,18 @@
 package com.bhaskar.tangle.data.tools
 
+import com.bhaskar.tangle.domain.inference.InferenceResult
+import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
+import com.bhaskar.tangle.domain.repository.HybridRetrievalDefaults
 import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
 import com.bhaskar.tangle.domain.tools.AnswerFromContextOutput
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
-import com.bhaskar.tangle.domain.inference.InferenceResult
 
 class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceClient) : AgentTool<AnswerFromContextInput, AnswerFromContextOutput> {
     override suspend fun execute(input: AnswerFromContextInput): AnswerFromContextOutput {
         if (input.relevantItemTexts.isEmpty()) {
             return AnswerFromContextOutput("There are no notes in this Space yet.")
         }
-        val texts = input.relevantItemTexts.joinToString("\n\n")
-        val rawQuestion = input.question.trim()
+        val rawQuestion = input.question.trim().take(240)
         val recentHistory = input.conversationHistory.takeLast(4)
         val lastUserQuestion = recentHistory
             .lastOrNull { it.startsWith("User: ") }
@@ -28,16 +28,35 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
             rawQuestion
         }
 
+        // Hybrid Re-ranking: sort item texts by keyword & entity match score against the question
+        val hasKeywordHits = input.relevantItemTexts.any { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) > 0.15f }
+        val filteredItemTexts = if (hasKeywordHits) {
+            input.relevantItemTexts.filter { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) > 0f }
+        } else {
+            input.relevantItemTexts
+        }
+        val rankedItemTexts = filteredItemTexts
+            .sortedByDescending { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) }
+
+        val boundedItemTexts = rankedItemTexts
+            .take(5)
+            .map { it.trim().replace(Regex("\\s+"), " ").take(280) }
+        val texts = boundedItemTexts.joinToString("\n\n").take(1200)
+
         val historySection = if (recentHistory.isNotEmpty()) {
-            "\nRecent Chat:\n${recentHistory.joinToString("\n")}\n"
+            val boundedHistory = recentHistory
+                .map { it.replace(Regex("\\s+"), " ").take(120) }
+                .joinToString("\n")
+                .take(320)
+            "\nRecent Chat:\n$boundedHistory\n"
         } else {
             ""
         }
 
         val prompt = """
-            You are an intelligent assistant for this Space. Prioritize the Space Notes for personal details (flights, hotels, dates, prices, IDs), and combine those details with your own general world knowledge (geography, landmarks, concepts, recommendations) when answering. Give a direct, helpful answer in 1 to 3 sentences.
+            You are an intelligent memory companion. Prioritize the Saved Notes and Memories below for personal details (flights, hotels, dates, prices, IDs, receipts, codes), and combine those details with your own general world knowledge (geography, landmarks, concepts, recommendations) when answering. Give a direct, helpful answer in 1 to 3 sentences based on these notes.
             
-            Space Notes:
+            Saved Notes:
             $texts
             $historySection
             Question: $effectiveQuestion
@@ -53,13 +72,46 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
                 if (input.relevantItemTexts.isEmpty()) {
                     AnswerFromContextOutput("No items in this Space match your question. (${result.reason})")
                 } else {
-                    val snippets = input.relevantItemTexts.take(3).joinToString("\n• ", prefix = "• ") {
-                        it.replace("\n", " ").take(180)
-                    }
+                    val snippets = extractMatchingSnippets(input.relevantItemTexts, input.question)
                     AnswerFromContextOutput("Matched from this Space:\n$snippets\n\n(Note: ${result.reason})")
                 }
             }
-            is InferenceResult.Error -> AnswerFromContextOutput("Error: ${result.cause.message ?: "Inference failed"}")
+            is InferenceResult.Error -> {
+                val snippets = extractMatchingSnippets(input.relevantItemTexts, input.question)
+                if (snippets.isNotBlank()) {
+                    AnswerFromContextOutput("Matched from this Space:\n$snippets")
+                } else {
+                    AnswerFromContextOutput("Error: ${result.cause.message ?: "Inference failed"}")
+                }
+            }
+        }
+    }
+
+    internal fun extractMatchingSnippets(relevantTexts: List<String>, question: String): String {
+        val snippets = relevantTexts.take(4).mapNotNull { itemText ->
+            val cleaned = itemText.trim().replace(Regex("\\s+"), " ")
+            if (cleaned.isBlank()) return@mapNotNull null
+            val sentences = cleaned.split(Regex("(?<=[.!?])\\s+"))
+            val scoredSentences = sentences
+                .map { s -> s to HybridRetrievalDefaults.computeKeywordScore(question, s) }
+                .filter { it.second > 0f }
+                .sortedByDescending { it.second }
+                .map { it.first }
+
+            val snippet = if (scoredSentences.isNotEmpty()) {
+                scoredSentences.joinToString(" ").take(200)
+            } else {
+                cleaned.take(200)
+            }
+            snippet.trim()
+        }.distinct()
+
+        return if (snippets.isEmpty()) {
+            relevantTexts.take(3).joinToString("\n• ", prefix = "• ") {
+                it.replace("\n", " ").take(180)
+            }
+        } else {
+            snippets.joinToString("\n• ", prefix = "• ")
         }
     }
 
@@ -86,6 +138,7 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
             .substringBefore("\nUser:")
             .substringBefore("\nNotes:")
             .substringBefore("\nSpace Notes:")
+            .substringBefore("\nSaved Notes:")
             .substringBefore("\nRecent Chat:")
             .trim()
         if (beforeMarkers.isEmpty()) return "I couldn't find that in this Space's notes."

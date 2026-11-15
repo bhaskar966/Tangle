@@ -33,15 +33,12 @@ import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
-interface PeerServerBridge {
-    val isRunning: Boolean
-    val activePort: Int
-    var isHostingAiEnabled: Boolean
-    suspend fun buildLocalNodeInfo(): PeerNodeInfo
-    fun start(port: Int = 8462): Boolean
-    fun stop()
-}
-
+/**
+ * Embedded Ktor HTTP server exposing local Tangle sync endpoints, health telemetry, and hosted inference.
+ *
+ * Participates in zero-configuration peer discovery across the local /24 subnet, serving
+ * full repository snapshots, file streaming, and remote model invocation for lower-powered peers.
+ */
 class TanglePeerServer(
     private val localInferenceClient: OnDeviceInferenceClient,
     private val localEmbeddingClientProvider: () -> VectorEmbeddingClient,
@@ -55,7 +52,7 @@ class TanglePeerServer(
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
     @Volatile
-    override var activePort: Int = 8462
+    override var activePort: Int = PeerNetworkConstants.DEFAULT_PORT
         private set
 
     @Volatile
@@ -85,11 +82,16 @@ class TanglePeerServer(
     }
 
     override fun start(port: Int): Boolean {
-        if (server != null && activePort == port) return true
+        if (server != null) return true
         stop()
         return runCatching {
-            activePort = port
-            val created = embeddedServer(CIO, port = port, host = "0.0.0.0") {
+            val safePort = findAvailableLocalPort(port)
+            activePort = safePort
+            val created = embeddedServer(
+                factory = CIO,
+                port = safePort,
+                host = "0.0.0.0"
+            ) {
                 install(ContentNegotiation) {
                     json(
                         Json {
@@ -122,11 +124,11 @@ class TanglePeerServer(
     }
 
     private fun Route.mountDiscoveryRoutes() {
-        get("/api/v1/peer/info") {
+        get(PeerNetworkConstants.ROUTE_PEER_INFO) {
             call.respond(buildLocalNodeInfo())
         }
 
-        get("/api/v1/health") {
+        get(PeerNetworkConstants.ROUTE_HEALTH) {
             val node = buildLocalNodeInfo()
             call.respond(
                 LanHealthResponse(
@@ -170,25 +172,25 @@ class TanglePeerServer(
             )
         }
 
-        post("/api/v1/ai/generate") {
+        post(PeerNetworkConstants.ROUTE_AI_GENERATE) {
             val req = call.receive<LanGenerateRequest>()
             val (status, body) = handleGenerate(req)
             call.respond(status, body)
         }
 
-        post("/api/v1/generate") {
+        post(PeerNetworkConstants.ROUTE_GENERATE_LEGACY) {
             val req = call.receive<LanGenerateRequest>()
             val (status, body) = handleGenerate(req)
             call.respond(status, body)
         }
 
-        post("/api/v1/ai/embed") {
+        post(PeerNetworkConstants.ROUTE_AI_EMBED) {
             val req = call.receive<LanEmbedRequest>()
             val (status, body) = handleEmbed(req)
             call.respond(status, body)
         }
 
-        post("/api/v1/embed") {
+        post(PeerNetworkConstants.ROUTE_EMBED_LEGACY) {
             val req = call.receive<LanEmbedRequest>()
             val (status, body) = handleEmbed(req)
             call.respond(status, body)
@@ -196,19 +198,19 @@ class TanglePeerServer(
     }
 
     private fun Route.mountSyncRoutes() {
-        get("/api/v1/sync/snapshot") {
+        get(PeerNetworkConstants.ROUTE_SYNC_SNAPSHOT) {
             val snapshot = syncEngine.buildLocalSnapshot(buildLocalNodeInfo())
             call.respond(snapshot)
         }
 
-        post("/api/v1/sync/merge") {
+        post(PeerNetworkConstants.ROUTE_SYNC_MERGE) {
             val payload = call.receive<SyncPayload>()
             val peerBaseUrl = payload.sourceNode?.let { "http://${it.ipAddress}:${it.port}" }
             val result = syncEngine.mergeSnapshot(payload, peerBaseUrl)
             call.respond(result)
         }
 
-        get("/api/v1/sync/file/{fileName}") {
+        get(PeerNetworkConstants.ROUTE_SYNC_FILE) {
             val fileName = call.parameters["fileName"].orEmpty()
             val bytes = readLocalItemFileBytes(fileName)
             if (bytes == null) {

@@ -1,7 +1,6 @@
-@file:Suppress("DEPRECATION")
 package com.bhaskar.tangle.domain.util
 
-import kotlinx.datetime.Instant
 import kotlin.time.Clock
+import kotlin.time.Instant
 
-actual fun getCurrentInstant(): Instant = Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
+actual fun getCurrentInstant(): Instant = Clock.System.now()

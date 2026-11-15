@@ -4,8 +4,11 @@ import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.repository.SimilarityResult
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
 class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : VectorStoreRepository {
@@ -24,7 +27,7 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         }
     }
 
-    override suspend fun storeEmbedding(itemId: ItemId, vector: FloatArray, spaceId: SpaceId?) {
+    override suspend fun storeEmbedding(itemId: ItemId, vector: FloatArray, spaceId: SpaceId?) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureHydratedUnlocked()
             val entity = EmbeddingEntity(
@@ -41,14 +44,14 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         storeEmbedding(itemId, vector, spaceId)
     }
 
-    override suspend fun getEmbedding(itemId: ItemId): FloatArray? {
-        return mutex.withLock {
+    override suspend fun getEmbedding(itemId: ItemId): FloatArray? = withContext(Dispatchers.IO) {
+        mutex.withLock {
             ensureHydratedUnlocked()
             cache[itemId.value]?.vector?.copyOf()
         }
     }
 
-    override suspend fun removeVector(itemId: ItemId) {
+    override suspend fun removeVector(itemId: ItemId) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureHydratedUnlocked()
             cache.remove(itemId.value)
@@ -56,7 +59,7 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         }
     }
 
-    override suspend fun clearAll() {
+    override suspend fun clearAll() = withContext(Dispatchers.IO) {
         mutex.withLock {
             cache.clear()
             isHydrated = true
@@ -65,15 +68,19 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
     }
 
     override suspend fun findSimilar(vector: FloatArray, topK: Int, threshold: Float): List<SimilarityResult> {
-        val allEmbeddings = mutex.withLock {
-            ensureHydratedUnlocked()
-            cache.values.toList()
+        val allEmbeddings = withContext(Dispatchers.IO) {
+            mutex.withLock {
+                ensureHydratedUnlocked()
+                cache.values.toList()
+            }
         }
-        return allEmbeddings
-            .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }
-            .filter { it.score >= threshold }
-            .sortedByDescending { it.score }
-            .take(topK)
+        return withContext(Dispatchers.Default) {
+            allEmbeddings
+                .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }
+                .filter { it.score >= threshold }
+                .sortedByDescending { it.score }
+                .take(topK)
+        }
     }
 
     override suspend fun findSimilarWithinSpace(
@@ -81,15 +88,19 @@ class InMemoryVectorStoreRepository(private val embeddingDao: EmbeddingDao) : Ve
         spaceId: SpaceId,
         topK: Int
     ): List<SimilarityResult> {
-        val allEmbeddings = mutex.withLock {
-            ensureHydratedUnlocked()
-            cache.values.toList()
+        val allEmbeddings = withContext(Dispatchers.IO) {
+            mutex.withLock {
+                ensureHydratedUnlocked()
+                cache.values.toList()
+            }
         }
-        return allEmbeddings
-            .filter { it.spaceId == spaceId.value }
-            .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }
-            .sortedByDescending { it.score }
-            .take(topK)
+        return withContext(Dispatchers.Default) {
+            allEmbeddings
+                .filter { it.spaceId == spaceId.value }
+                .map { SimilarityResult(ItemId(it.itemId), cosineSimilarity(vector, it.vector), it.spaceId?.let { id -> SpaceId(id) }) }
+                .sortedByDescending { it.score }
+                .take(topK)
+        }
     }
 
     private fun cosineSimilarity(v1: FloatArray, v2: FloatArray): Float {

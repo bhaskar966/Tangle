@@ -6,12 +6,13 @@ import cnames.structs.LiteRtLmEngine
 import cnames.structs.LiteRtLmEngineSettings
 import cnames.structs.LiteRtLmJsonResponse
 import cnames.structs.LiteRtLmSessionConfig
+import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.inference.ModelStatus
-import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.iosLiteRtCacheDirPath
 import com.bhaskar.tangle.domain.inference.iosModelsDirPath
+import com.bhaskar.tangle.domain.inference.isIosSimulator
 import com.bhaskar.tangle.domain.model.AgentToolSpec
 import com.bhaskar.tangle.litertlm.kLiteRtLmStatusOk
 import com.bhaskar.tangle.litertlm.litert_lm_conversation_config_create
@@ -58,7 +59,7 @@ import kotlinx.serialization.json.put
 import platform.Foundation.NSFileManager
 
 @OptIn(ExperimentalForeignApi::class)
-class IosInferenceClient : OnDeviceInferenceClient {
+class IosInferenceClient : BaseOnDeviceInferenceClient() {
     private val mutex = Mutex()
     private var engine: CPointer<LiteRtLmEngine>? = null
 
@@ -75,7 +76,7 @@ class IosInferenceClient : OnDeviceInferenceClient {
         val dir = modelsDir
         val contents = fm.contentsOfDirectoryAtPath(dir, error = null)
         return contents
-            ?.mapNotNull { it as? String }
+            ?.filterIsInstance<String>()
             ?.filter { !it.endsWith(".part") && fm.fileExistsAtPath("$dir/$it") }
             .orEmpty()
     }
@@ -108,12 +109,16 @@ class IosInferenceClient : OnDeviceInferenceClient {
                 } else {
                     evictUnlocked()
                     val cacheDir = iosLiteRtCacheDirPath()
-                    // The iOS simulator has no Metal support for LiteRT-LM, so CPU is the fallback.
-                    val created = createEngine(targetPath, cacheDir, backend = "gpu")
-                        ?: createEngine(targetPath, cacheDir, backend = "cpu")
-                        ?: return@withLock InferenceResult.Error(
-                            IllegalStateException("Creating LiteRT-LM engine failed: ${lastErrorMessage()}")
-                        )
+                    // The iOS Simulator virtual Metal device does not support MTLResidencySet required by
+                    // LiteRT-LM's GpuBackendMetal and aborts inside MTLDebugDevice if "gpu" is requested.
+                    val created = if (isIosSimulator()) {
+                        createEngine(targetPath, cacheDir, backend = "cpu")
+                    } else {
+                        createEngine(targetPath, cacheDir, backend = "gpu")
+                            ?: createEngine(targetPath, cacheDir, backend = "cpu")
+                    } ?: return@withLock InferenceResult.Error(
+                        IllegalStateException("Creating LiteRT-LM engine failed: ${lastErrorMessage()}")
+                    )
                     engine = created
                     loadedRole = resolvedRole
                     loadedModelPath = targetPath

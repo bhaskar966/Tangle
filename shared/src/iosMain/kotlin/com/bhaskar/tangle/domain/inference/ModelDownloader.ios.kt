@@ -1,5 +1,7 @@
 package com.bhaskar.tangle.domain.inference
 
+import com.bhaskar.tangle.data.network.downloadWithKtor
+
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -16,6 +18,7 @@ import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUserDomainMask
@@ -56,6 +59,17 @@ internal fun iosLiteRtCacheDirPath(): String {
     return cacheDir.path!!
 }
 
+/**
+ * Returns true when running inside the iOS Simulator (`CoreSimulator`).
+ * The iOS Simulator's virtual Metal device does not support `MTLResidencySet` or Metal argument
+ * buffers required by `CLiteRTLM`'s `GpuBackendMetal`, and calling `[MTLDebugDevice newResidencySetWithDescriptor:error:]`
+ * on Simulator triggers a fatal `SIGABRT` assertion in `MTLDebugDevice`.
+ */
+internal fun isIosSimulator(): Boolean {
+    val env = NSProcessInfo.processInfo.environment
+    return env["SIMULATOR_DEVICE_NAME"] != null || env["SIMULATOR_UDID"] != null
+}
+
 @OptIn(ExperimentalForeignApi::class)
 class IosModelDownloader : ModelDownloader {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -72,7 +86,7 @@ class IosModelDownloader : ModelDownloader {
         val fm = NSFileManager.defaultManager
         val contents = fm.contentsOfDirectoryAtPath(modelsDir, error = null)
         return contents
-            ?.mapNotNull { it as? String }
+            ?.filterIsInstance<String>()
             ?.filter { !it.endsWith(".part") && fm.fileExistsAtPath("$modelsDir/$it") }
             .orEmpty()
     }
@@ -176,6 +190,7 @@ class IosModelDownloader : ModelDownloader {
             }
             ModelRole.ACTION -> {
                 remove("$modelsDir/${ModelStatus.DEFAULT_ACTION_FILE}")
+                remove("$modelsDir/${ModelStatus.LEGACY_ACTION_FILE}")
             }
             ModelRole.REASONING -> {
                 ModelStatus.findReasoningFileName(validFileNames())?.let { remove("$modelsDir/$it") }

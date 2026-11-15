@@ -9,10 +9,13 @@ import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.util.getCurrentInstant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
@@ -47,16 +50,18 @@ class SpacesViewModel(
             combine(spaceRepo.observeAll(), itemRepo.observeAll()) { spaces, items ->
                 val counts = items.groupingBy { it.spaceId }.eachCount()
                 spaces.map { sp -> sp.copy(itemCount = counts[sp.id] ?: 0) }
-            }.collect { spaces ->
-                _state.update { it.copy(spaces = spaces, isLoading = false) }
             }
+                .flowOn(Dispatchers.Default)
+                .collect { spaces ->
+                    _state.update { it.copy(spaces = spaces, isLoading = false) }
+                }
         }
     }
 
     private fun createSpace(name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             spaceRepo.save(
                 Space(
                     id = SpaceId(Uuid.random().toString()),
@@ -72,7 +77,7 @@ class SpacesViewModel(
     private fun renameSpace(id: SpaceId, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val existing = spaceRepo.getById(id) ?: return@launch
             spaceRepo.update(existing.copy(name = trimmed))
         }
@@ -80,7 +85,7 @@ class SpacesViewModel(
 
     private fun mergeSpaces(sourceId: SpaceId, targetId: SpaceId) {
         if (sourceId == targetId) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val sourceItems = itemRepo.getBySpaceId(sourceId)
             for (item in sourceItems) {
                 overrideClusterUseCase.execute(item.id, targetId)
@@ -90,7 +95,7 @@ class SpacesViewModel(
     }
 
     private fun deleteSpace(id: SpaceId) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val items = itemRepo.getBySpaceId(id)
             spaceRepo.delete(id)
             for (item in items) {

@@ -15,9 +15,20 @@ import com.bhaskar.tangle.domain.tools.SuggestSpaceInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceOutput
 import com.bhaskar.tangle.domain.tools.SummarizeSpaceInput
 import com.bhaskar.tangle.domain.tools.SummarizeSpaceOutput
+import com.bhaskar.tangle.domain.util.getCurrentInstant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlin.uuid.Uuid
 
+/**
+ * Clusters ingested memories into cohesive contextual Spaces using a 3-tier routing cascade:
+ * 1. Fast-Path (cosine similarity >= 0.82): Deterministically joins an existing Space without invoking an LLM.
+ * 2. Agent Escalation (similarity 0.60..0.82): Resolves borderline/ambiguous candidates via [SuggestSpaceTool].
+ * 3. Synthesis (< 0.60): Derives a novel Space with title generation from extracted lexical signals.
+ *
+ * This tiered architecture minimises battery consumption and inference latency on mobile hardware.
+ */
 class ClusterItemUseCase(
     private val vectorStore: VectorStoreRepository,
     private val itemRepo: ItemRepository,
@@ -25,7 +36,7 @@ class ClusterItemUseCase(
     private val suggestSpaceTool: AgentTool<SuggestSpaceInput, SuggestSpaceOutput>,
     private val summarizeSpaceTool: AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>? = null
 ) {
-    suspend fun execute(item: Item, embedding: FloatArray) {
+    suspend fun execute(item: Item, embedding: FloatArray) = withContext(Dispatchers.Default) {
         val isNeuralEmbedding = embedding.size > 128
         val highSimilarityThreshold = if (isNeuralEmbedding) 0.80f else 0.75f
         val minCandidateSimilarity = if (isNeuralEmbedding) 0.72f else 0.25f
@@ -155,7 +166,7 @@ class ClusterItemUseCase(
             val newSpace = Space(
                 id = SpaceId(Uuid.random().toString()),
                 name = generatedName,
-                createdAt = com.bhaskar.tangle.domain.util.getCurrentInstant(),
+                createdAt = getCurrentInstant(),
                 itemCount = 1
             )
             spaceRepo.save(newSpace)

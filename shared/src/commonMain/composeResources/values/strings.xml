@@ -1,0 +1,296 @@
+<resources>
+    <!-- App & General -->
+    <string name="app_name">Tangle</string>
+    <string name="app_tagline">On-Device Spatial Knowledge Mesh</string>
+    <string name="on_device">on device</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_edit">Edit</string>
+    <string name="btn_done">Done</string>
+    <string name="btn_retry">Retry</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_copy">Copy</string>
+    <string name="btn_copied">Copied</string>
+    <string name="btn_refresh">Refresh</string>
+
+    <!-- Navigation Destinations -->
+    <string name="nav_inbox">Inbox</string>
+    <string name="nav_spaces">Spaces</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_quick_capture">Capture</string>
+
+    <!-- Quick Note Dialog -->
+    <string name="quick_note_title">Quick Note</string>
+    <string name="quick_note_placeholder">Write a thought, paste a link, or capture anything...</string>
+    <string name="capture_fragment_title">Capture Fragment</string>
+    <string name="capture_fragment_placeholder">Quick thought, receipt details, flight code, or note...</string>
+    <string name="capture_fragment_import_file">Import File / Photo / PDF…</string>
+    <string name="capture_fragment_confirm">Capture &amp; Weave</string>
+
+    <!-- Status Bar -->
+    <string name="status_bar_evict_ram">Evict RAM</string>
+    <string name="status_bar_peer_mesh">Peer Mesh</string>
+    <string name="status_bar_ai_models">AI Models</string>
+    <string name="status_bar_ram_prefix">RAM: %s</string>
+    <string name="status_bar_mesh_prefix">Mesh: %s</string>
+    <string name="status_bar_host_prefix">Host:%d</string>
+
+    <!-- Inbox Screen -->
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_subtitle">Unprocessed &amp; clustered fragments</string>
+    <string name="inbox_search_placeholder">Search inbox fragments...</string>
+    <string name="inbox_empty_title">No fragments yet</string>
+    <string name="inbox_empty_desc">Drop files, paste notes, or use Quick Capture to start tangling.</string>
+    <string name="inbox_empty_table_title">Your table is empty.</string>
+    <string name="inbox_empty_table_desc">Drop a receipt, screenshot or note. Tangle will sort it.</string>
+    <string name="inbox_load_sample_memories">Load 8 Sample Memories</string>
+    <string name="inbox_load_sample_dataset">Load Sample Dataset (8 Items)</string>
+    <string name="inbox_recluster_all">Re-cluster All Items</string>
+    <string name="inbox_all">All</string>
+    <string name="inbox_unsorted">Unsorted</string>
+    <string name="inbox_needs_caption">Needs Caption</string>
+    <string name="filter_all">All</string>
+    <string name="filter_notes">Notes</string>
+    <string name="filter_images">Images</string>
+    <string name="filter_documents">Documents</string>
+    <string name="filter_audio">Audio</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_confidence">Confidence</string>
+    <string name="sort_type">Type</string>
+    <string name="status_processing">Processing fragment...</string>
+    <string name="status_analyzed">Analyzed</string>
+    <string name="status_clustering">Clustering...</string>
+    <string name="action_explain">Explain cluster</string>
+    <string name="action_preview">Preview</string>
+    <string name="inbox_manual_caption_title">Manual Caption / Edit Text</string>
+    <string name="inbox_manual_caption_placeholder">Enter caption or extracted text for this item...</string>
+    <string name="inbox_save_and_sort">Save &amp; Sort</string>
+    <string name="inbox_move_or_split_title">Move or Split Item</string>
+    <string name="inbox_select_existing_space">Select an existing Space:</string>
+    <string name="inbox_move_to_space_format">Move to: %1$s (%2$d)</string>
+    <string name="inbox_unsorted_remove">Unsorted (Remove from Space)</string>
+    <string name="inbox_or_split_new_space">Or split into a new Space:</string>
+    <string name="inbox_new_space_name_placeholder">New Space name...</string>
+    <string name="inbox_create_and_move">Create &amp; Move</string>
+
+    <!-- Spaces Screen -->
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_subtitle">Semantic clusters &amp; knowledge hubs</string>
+    <string name="spaces_new_button">New Space</string>
+    <string name="spaces_empty_title">No spaces yet</string>
+    <string name="spaces_empty_desc">Ingest items or create a new Space to organize your fragments.</string>
+    <string name="spaces_empty_woven_title">No spaces woven yet</string>
+    <string name="spaces_empty_woven_desc">Add fragments in Inbox or create a curated Space to start weaving your constellation.</string>
+    <string name="spaces_create_first">+ Create First Space</string>
+    <string name="space_create_title">Create Space</string>
+    <string name="space_create_name_label">Space Name</string>
+    <string name="space_create_desc_label">Description (optional)</string>
+    <string name="space_create_confirm">Create</string>
+    <string name="spaces_space_name_placeholder">Space name (e.g. Japan Trip 2026)</string>
+    <string name="spaces_rename_title">Rename Space</string>
+    <string name="spaces_merge_title">Merge Space</string>
+    <string name="spaces_merge_confirm_format">Merge %1$s into %2$s?</string>
+    <string name="spaces_merge_target_title">Merge \'%s\' into…</string>
+    <string name="spaces_select_target_space">Select target Space to absorb items:</string>
+    <string name="spaces_target_item_count_format">%1$s (%2$d items)</string>
+    <string name="spaces_updated_recently">Updated recently</string>
+    <string name="spaces_hero_meta_format">Updated recently · %d items</string>
+    <string name="space_empty">Empty space</string>
+    <string name="space_items_count">%d items</string>
+
+    <!-- Space Detail Screen -->
+    <string name="space_detail_actions_title">Smart Actions</string>
+    <string name="shortcuts_title">Shortcuts</string>
+    <string name="space_detail_chat_button">Chat with Space</string>
+    <string name="space_detail_uncluster">Uncluster</string>
+    <string name="space_detail_empty">No items in this Space yet</string>
+    <string name="space_detail_scoped_chat">Scoped Chat</string>
+    <string name="space_detail_items_count_chip">▣ %d items</string>
+    <string name="space_detail_items_format">Items · %d</string>
+    <string name="space_detail_updated_recently">📅 Updated recently</string>
+    <string name="space_detail_item_deleted">Item removed</string>
+    <string name="space_detail_action_copied">Copied to clipboard</string>
+    <string name="space_detail_copy_value">Copy Value</string>
+    <string name="space_detail_delete_item">Delete Item</string>
+    <string name="space_detail_uncluster_item">Remove from Space</string>
+    <string name="space_detail_explain_cluster">Explain Classification</string>
+    <string name="provenance_title">Woven Provenance</string>
+    <string name="provenance_subtitle">Item relationships &amp; semantic bridges</string>
+
+    <!-- Search Screen -->
+    <string name="search_placeholder">Semantic &amp; lexical search...</string>
+    <string name="search_input_placeholder">Search or ask about anything…</string>
+    <string name="search_empty_title">Search your knowledge base</string>
+    <string name="search_empty_desc">Find any note, receipt, ticket, or fragment across all Spaces.</string>
+    <string name="search_no_results_title">No matches found</string>
+    <string name="search_no_results_desc">Try different keywords or broader concepts.</string>
+    <string name="search_filter_all">All</string>
+    <string name="search_filter_text">Text</string>
+    <string name="search_filter_images">Images</string>
+    <string name="search_filter_pdf">PDF</string>
+    <string name="search_filter_everything">All</string>
+    <string name="search_filter_pdfs">PDFs</string>
+    <string name="search_filter_notes">Notes</string>
+    <string name="search_filter_receipts">Receipts</string>
+    <string name="search_unsorted_chip">Unsorted</string>
+    <string name="semantic_match_badge">Semantic match</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_title_format">%s · on device</string>
+    <string name="chat_placeholder">Ask a question about this space...</string>
+    <string name="chat_input_placeholder">Ask about this space or weave connections…</string>
+    <string name="chat_global_title">Tangle Ask</string>
+    <string name="chat_send_desc">Send message</string>
+    <string name="chat_grounded_notes">Grounded in %d notes</string>
+    <string name="chat_grounded_in_notes_format">Grounded in %d notes</string>
+    <string name="chat_grounded_trace_format">Grounded in %s · on device</string>
+    <string name="chat_source_notes">Source Notes (%d)</string>
+    <string name="chat_copy_response">Copy response</string>
+    <string name="chat_copied">Copied!</string>
+    <string name="chat_system_ready">I am ready to answer questions based strictly on the items in this Space.</string>
+    <string name="chat_model_loading">Loading on-device model...</string>
+    <string name="chat_model_missing">Reasoning LLM is not downloaded. Please download it from AI Models settings.</string>
+    <string name="chat_ask_across_format">Ask across %s</string>
+    <string name="chat_ask_about_format">Ask about %s</string>
+    <string name="chat_ask_across_input_format">Ask across %s…</string>
+    <string name="chat_ask_about_input_format">Ask about %s…</string>
+    <string name="chat_desc_global">Answers are synthesized across all spaces and notes saved on your device.</string>
+    <string name="chat_desc_space">Answers are grounded exclusively in items woven into this Space.</string>
+    <string name="chat_starter_flights">What flights or trips do I have planned?</string>
+    <string name="chat_starter_receipts">List recent receipts and total expenses</string>
+    <string name="chat_starter_active_notes">What are my active notes and action items?</string>
+    <string name="chat_starter_summarize">Summarize all items in this space</string>
+    <string name="chat_starter_dates_numbers">List key dates, numbers &amp; totals</string>
+    <string name="chat_starter_action_items">What action items or follow-ups are pending?</string>
+    <string name="chat_referenced_memories">Referenced Memories</string>
+    <string name="chat_saved_memory">Saved memory</string>
+    <string name="chat_synthesizing">Synthesizing answer…</string>
+
+    <!-- Models Settings Sheet -->
+    <string name="models_title">On-Device AI Models</string>
+    <string name="models_subtitle">Runs privately on this device · 1 LLM in RAM at a time</string>
+    <string name="models_storage_path_format">Storage path: %s</string>
+    <string name="model_reasoning_title">1. Reasoning LLM</string>
+    <string name="model_reasoning_label">Reasoning Model URL</string>
+    <string name="model_download_reasoning">Download Reasoning LLM</string>
+    <string name="model_action_title">2. Action LLM (FunctionGemma 270M)</string>
+    <string name="model_action_label">Action Model URL</string>
+    <string name="model_download_action">Download Action LLM</string>
+    <string name="model_embedding_title">3. Semantic Embedding Model</string>
+    <string name="model_embedding_label">Embedding Model URL</string>
+    <string name="model_download_embedding">Download Embedding Model</string>
+    <string name="model_re_download">Re-Download</string>
+    <string name="model_delete">Delete</string>
+    <string name="model_status_downloaded">Downloaded</string>
+    <string name="model_status_ready">Ready</string>
+    <string name="model_status_downloading">Downloading... %d%%</string>
+    <string name="model_status_not_downloaded">Not Downloaded</string>
+    <string name="model_status_failed">Download Failed</string>
+    <string name="model_custom_source">Custom source</string>
+    <string name="model_hide_custom_source">Hide source URL</string>
+    <string name="model_downloading_progress">Downloading…</string>
+
+    <!-- Peer Mesh Sheet -->
+    <string name="peer_mesh_title">Peer Mesh Network</string>
+    <string name="peer_mesh_subtitle">Local Wi-Fi P2P sync &amp; remote AI offload</string>
+    <string name="peer_this_device">This Device</string>
+    <string name="peer_share_ai">Share My AI Models with Other Devices</string>
+    <string name="peer_host_server">Run Local P2P Server</string>
+    <string name="peer_host_ai_title">Share My AI Models with Other Devices</string>
+    <string name="peer_host_ai_desc">Allows peers on this network to offload Reasoning, Action, and Embedding queries to this device</string>
+    <string name="peer_host_server_title">Run Local P2P Server</string>
+    <string name="peer_host_server_desc">Enables other Tangle devices on this network to discover this device and sync changes</string>
+    <string name="peer_scan_button">Scan Network</string>
+    <string name="peer_scan_network">Scan Network</string>
+    <string name="peer_scanning">Scanning...</string>
+    <string name="peer_scanning_network">Scanning Network...</string>
+    <string name="peer_connect_ip_label">Manual Peer IP Address</string>
+    <string name="peer_manual_connect_title">Manual Connection</string>
+    <string name="peer_ip_placeholder">192.168.1.xxx:8080</string>
+    <string name="peer_connect_action">Connect</string>
+    <string name="peer_connect_button">Connect</string>
+    <string name="peer_discovered_header">Discovered Peers (%d)</string>
+    <string name="peer_discovered_title">Discovered Peers</string>
+    <string name="peer_no_peers">No peers found on local network yet.</string>
+    <string name="peer_synced_with_format">Synced with %1$s (%2$s) · %3$s</string>
+    <string name="peer_space_item_count_format">%1$d Spaces, %2$d Items · AI Host: %3$s</string>
+    <string name="peer_ai_ready">Ready</string>
+    <string name="peer_ai_no">No</string>
+    <string name="peer_no_connected_title">No Peer Connected</string>
+    <string name="peer_no_connected_desc">Turn on Peer Mesh on another device on this Wi-Fi to sync workspaces or offload AI inference.</string>
+    <string name="peer_server_running_format">Local server active on port %d</string>
+    <string name="peer_server_stopped">Local server stopped</string>
+    <string name="peer_online_label">online</string>
+    <string name="peer_sync_synced">Synced</string>
+    <string name="peer_sync_syncing">Syncing...</string>
+    <string name="peer_sync_pending">Pending</string>
+    <string name="peer_sync_title">P2P Device Sync</string>
+    <string name="peer_scanning_wifi">Scanning local Wi-Fi for nearby Tangle devices…</string>
+    <string name="peer_auto_sync_active">Automatic background synchronization active on local Wi-Fi</string>
+    <string name="peer_use_remote_ai_title">Use Peer\'s AI Models</string>
+    <string name="peer_use_remote_ai_desc">Route inference tasks to %s</string>
+    <string name="peer_auto_sync_title">Auto-Sync Spaces &amp; Items</string>
+    <string name="peer_auto_sync_desc">Bidirectionally sync Spaces, Items &amp; vectors over Wi-Fi</string>
+    <string name="peer_syncing_with_peer">Syncing with peer…</string>
+    <string name="peer_ready_sync">Ready for P2P sync</string>
+    <string name="peer_sync_now">Sync Now</string>
+    <string name="peer_syncing_action">Syncing…</string>
+    <string name="peer_nearby_devices">Nearby Devices</string>
+    <string name="peer_scan_wifi">Scan Wi-Fi</string>
+    <string name="peer_sharing_ai_badge">Sharing AI</string>
+    <string name="peer_sync_peer_badge">Sync Peer</string>
+    <string name="peer_peer_card_desc_format">%1$s:%2$d · %3$s · %4$d Spaces, %5$d Items</string>
+    <string name="peer_advanced_title_expanded">▾ Advanced P2P Mesh &amp; Device Sync</string>
+    <string name="peer_advanced_title_collapsed">▸ Advanced P2P Mesh &amp; Device Sync</string>
+    <string name="btn_hide">Hide</string>
+    <string name="btn_show">Show</string>
+    <string name="peer_lan_endpoint_format">LAN Endpoint: %1$s:%2$d</string>
+    <string name="peer_server_port_title_format">Local Peer Server (Port %d)</string>
+    <string name="peer_server_listening_format">Listening on http://%1$s:%2$d</string>
+    <string name="peer_server_allow_desc">Allow nearby devices on Wi-Fi to connect &amp; sync</string>
+    <string name="peer_share_ai_title">Share AI Models with Peers</string>
+    <string name="peer_share_ai_desc">Let other devices offload LLM &amp; embedding tasks here</string>
+    <string name="peer_manual_ip_title">Manual LAN IP Connect</string>
+    <string name="peer_manual_ip_label_format">Peer LAN IP (Port %d)</string>
+    <string name="peer_manual_ip_placeholder">e.g. 192.168.1.42 or 192.168.1.42:8463</string>
+
+    <!-- Cluster Explain Sheet -->
+    <string name="cluster_explain_title">Cluster Explainability</string>
+    <string name="cluster_explain_why_here">Why here</string>
+    <string name="cluster_explain_subtitle">Explainable on-device neural &amp; symbolic clustering provenance.</string>
+    <string name="cluster_explain_no_explanation">No explanation recorded for this item.</string>
+    <string name="cluster_explain_decision_method_header">DECISION METHOD</string>
+    <string name="cluster_explain_matched_signals_header">MATCHED SIGNALS</string>
+    <string name="cluster_explain_no_signals">No specific signals recorded.</string>
+    <string name="cluster_explain_confidence_label">Confidence Score</string>
+    <string name="cluster_explain_reason_label">Why this space?</string>
+    <string name="cluster_explain_move_label">Move to Space</string>
+    <string name="cluster_explain_remove_button">Remove from Space</string>
+
+    <!-- Composer & AskBar -->
+    <string name="composer_drop_placeholder">Drop a note, link, receipt, or thought…</string>
+    <string name="composer_ask_placeholder">Ask AI across all memories…</string>
+    <string name="composer_attach_file">Attach file or image</string>
+    <string name="composer_ask_ai">Ask AI</string>
+    <string name="composer_save_note">Save Note</string>
+    <string name="composer_mode_drop">Drop</string>
+    <string name="composer_mode_ask">Ask AI ➔</string>
+    <string name="composer_saved_instantly">Saved instantly</string>
+    <string name="composer_across_all_memories">Across all memories</string>
+    <string name="ask_bar_placeholder">Ask anything…</string>
+    <string name="ask_bar_voice_input">Voice Input</string>
+    <string name="ask_bar_send">Send</string>
+
+    <!-- Media Preview Dialog -->
+    <string name="preview_title">Fragment Preview</string>
+    <string name="preview_loading">Loading fragment preview…</string>
+    <string name="preview_subtitle_format">%s · Read-Only</string>
+    <string name="preview_extracted_text">Extracted Text</string>
+    <string name="preview_extracted_text_label">Extracted Content</string>
+    <string name="preview_metadata_label">Metadata &amp; Signals</string>
+    <string name="preview_unavailable">Preview unavailable for this fragment type</string>
+</resources>

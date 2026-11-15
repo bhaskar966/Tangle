@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bhaskar.tangle.data.parsing.writeTextToNewFile
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.DecisionMethod
+import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
@@ -16,11 +17,16 @@ import com.bhaskar.tangle.domain.usecase.CaptureItemUseCase
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.util.getCurrentInstant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.uuid.Uuid
 
 class InboxViewModel(
@@ -50,32 +56,88 @@ class InboxViewModel(
             is InboxIntent.MoveItem -> moveItem(intent.id, intent.targetSpaceId)
             is InboxIntent.SplitToNewSpace -> splitToNewSpace(intent.id, intent.newSpaceName)
             is InboxIntent.DeleteItem -> deleteItem(intent.id)
+            is InboxIntent.SelectFilter -> selectFilter(intent.filterMode, intent.spaceId)
+        }
+    }
+
+    private fun selectFilter(filterMode: Int, spaceId: SpaceId?) {
+        viewModelScope.launch(Dispatchers.Default) {
+            _state.update { current ->
+                current.copy(
+                    filterMode = filterMode,
+                    filterSpaceId = spaceId,
+                    filteredItems = filterItemsList(current.items, filterMode, spaceId)
+                )
+            }
+        }
+    }
+
+    private fun filterItemsList(items: List<Item>, filterMode: Int, filterSpaceId: SpaceId?): List<Item> {
+        return when (filterMode) {
+            1 -> items.filter { it.spaceId == null }
+            2 -> if (filterSpaceId != null) items.filter { it.spaceId == filterSpaceId } else items
+            3 -> items.filter { it.extractionStatus == ExtractionStatus.FAILED }
+            else -> items
         }
     }
 
     private fun loadData() {
         viewModelScope.launch {
             launch {
-                itemRepo.observeAll().collect { items ->
-                    _state.update { it.copy(items = items.sortedByDescending { item -> item.capturedAt }, isLoading = false) }
-                    for (item in items) {
-                        if (!processItemUseCase.isItemAlreadyClustered(item)) {
-                            itemProcessingScheduler.scheduleItemProcessing(item.id)
+                itemRepo.observeAll()
+                    .map { items ->
+                        val sorted = items.sortedByDescending { item -> item.capturedAt }
+                        val failed = sorted.count { it.extractionStatus == ExtractionStatus.FAILED }
+                        val unsorted = sorted.count { it.spaceId == null }
+                        Triple(sorted, failed, unsorted)
+                    }
+                    .flowOn(Dispatchers.Default)
+                    .collect { (sortedItems, failed, unsorted) ->
+                        val modeSnapshot = _state.value.filterMode
+                        val spaceSnapshot = _state.value.filterSpaceId
+                        val filtered = withContext(Dispatchers.Default) {
+                            filterItemsList(sortedItems, modeSnapshot, spaceSnapshot)
+                        }
+                        _state.update { current ->
+                            val finalFiltered = if (
+                                current.filterMode == modeSnapshot &&
+                                current.filterSpaceId == spaceSnapshot
+                            ) {
+                                filtered
+                            } else {
+                                filterItemsList(sortedItems, current.filterMode, current.filterSpaceId)
+                            }
+                            current.copy(
+                                items = sortedItems,
+                                filteredItems = finalFiltered,
+                                failedCount = failed,
+                                unsortedCount = unsorted,
+                                isLoading = false
+                            )
+                        }
+                        withContext(Dispatchers.IO) {
+                            for (item in sortedItems) {
+                                if (!processItemUseCase.isItemAlreadyClustered(item)) {
+                                    itemProcessingScheduler.scheduleItemProcessing(item.id)
+                                }
+                            }
                         }
                     }
-                }
             }
             launch {
-                spaceRepo.observeAll().collect { spaces ->
-                    _state.update { it.copy(spaces = spaces) }
-                }
+                spaceRepo.observeAll()
+                    .map { spaces -> spaces to spaces.associateBy { it.id } }
+                    .flowOn(Dispatchers.Default)
+                    .collect { (spaces, mapById) ->
+                        _state.update { it.copy(spaces = spaces, spacesById = mapById) }
+                    }
             }
         }
     }
 
     private fun addNote(text: String) {
         if (text.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val path = writeTextToNewFile(text.trim())
             val item = captureItemUseCase.execute(ContentType.TEXT, path)
             itemProcessingScheduler.scheduleItemProcessing(item.id)
@@ -89,7 +151,7 @@ class InboxViewModel(
             "AWS Cloud Infrastructure Invoice for Oct 12, 2026: EC2 and RDS database cluster hosting total $240.00.",
             "Cloud Server Billing Receipt Oct 12, 2026: Production Kubernetes & RDS database backup storage $85.00."
         )
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             for (sample in samples) {
                 val path = writeTextToNewFile(sample)
                 val item = captureItemUseCase.execute(ContentType.TEXT, path)
@@ -99,7 +161,7 @@ class InboxViewModel(
     }
 
     private fun seedDemoItems() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             for (demoItem in DEMO_DATASET_ITEMS) {
                 val path = writeTextToNewFile(demoItem)
                 val item = captureItemUseCase.execute(ContentType.TEXT, path)
@@ -109,13 +171,15 @@ class InboxViewModel(
     }
 
     private fun reclusterAll() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val allItems = _state.value.items
             val allSpaces = _state.value.spaces
-            val manualSpaceIds = allItems
-                .filter { it.clusterExplanation?.decisionMethod == DecisionMethod.USER_MANUAL && it.spaceId != null }
-                .mapNotNull { it.spaceId }
-                .toSet()
+            val manualSpaceIds = withContext(Dispatchers.Default) {
+                allItems
+                    .filter { it.clusterExplanation?.decisionMethod == DecisionMethod.USER_MANUAL && it.spaceId != null }
+                    .mapNotNull { it.spaceId }
+                    .toSet()
+            }
 
             val itemsToRecluster = mutableListOf<Item>()
             for (item in allItems) {
@@ -149,13 +213,13 @@ class InboxViewModel(
     }
 
     private fun captionItem(id: ItemId, caption: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             processItemUseCase.captionAndCluster(id, caption)
         }
     }
 
     private fun moveItem(id: ItemId, targetSpaceId: SpaceId?) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             overrideClusterUseCase.execute(id, targetSpaceId)
         }
     }
@@ -163,7 +227,7 @@ class InboxViewModel(
     private fun splitToNewSpace(id: ItemId, newSpaceName: String) {
         val name = newSpaceName.trim()
         if (name.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val newSpace = Space(
                 id = SpaceId(Uuid.random().toString()),
                 name = name,
@@ -177,7 +241,7 @@ class InboxViewModel(
     }
 
     private fun deleteItem(id: ItemId) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val item = itemRepo.getById(id)
             itemRepo.delete(id)
             val spId = item?.spaceId

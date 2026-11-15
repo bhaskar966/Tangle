@@ -1,22 +1,37 @@
 package com.bhaskar.tangle.domain.platform
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.bhaskar.tangle.data.parsing.extractPdfTextFromBytes
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipFile
 
 actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? {
     return runCatching {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val boundsOptions = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+
+        val maxDimensionPx = 1024
+        var sampleSize = 1
+        val outWidth = boundsOptions.outWidth
+        val outHeight = boundsOptions.outHeight
+        if (outWidth > 0 && outHeight > 0) {
+            while ((outWidth / sampleSize) > maxDimensionPx || (outHeight / sampleSize) > maxDimensionPx) {
+                sampleSize *= 2
+            }
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)?.asImageBitmap()
     }.getOrNull()
 }
 
@@ -25,17 +40,22 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
     val title = DocumentPreviewParser.displayFileName(item.rawStoragePath)
     val ext = file.extension.lowercase()
     val sizeLabel = if (file.exists() && file.isFile) "${(file.length() / 1024).coerceAtLeast(1)} KB" else "In-App Note"
-    val subtitle = "${ (ext.uppercase().takeIf { it.isNotBlank() } ?: item.contentType.name) } • $sizeLabel"
+    val subtitle = "${(ext.uppercase().takeIf { it.isNotBlank() } ?: item.contentType.name)} • $sizeLabel"
+
+    val readBytesHelper: (String) -> ByteArray? = { path ->
+        runCatching { File(path).takeIf { it.exists() && it.isFile }?.readBytes() }.getOrNull()
+    }
 
     if (!file.exists() || !file.isFile) {
-        return@withContext MediaPreviewData(
+        val base = MediaPreviewData(
             title = title,
             subtitle = subtitle,
             textContent = item.extractedText ?: "No content available."
         )
+        return@withContext enrichMediaPreviewForItem(item, base, readBytesHelper)
     }
 
-    when {
+    val base = when {
         item.contentType == ContentType.IMAGE || ext in setOf("png", "jpg", "jpeg", "webp", "bmp") -> {
             val bytes = runCatching { file.readBytes() }.getOrNull()
             MediaPreviewData(
@@ -47,64 +67,63 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
         }
 
         item.contentType == ContentType.PDF || ext == "pdf" -> {
-            var pageBytes: ByteArray? = null
-            var pageCount = 1
-            runCatching {
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)?.use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        pageCount = renderer.pageCount
-                        if (pageCount > 0) {
-                            renderer.openPage(0).use { page ->
-                                val width = (page.width * 2).coerceAtLeast(1)
-                                val height = (page.height * 2).coerceAtLeast(1)
-                                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                bitmap.eraseColor(android.graphics.Color.WHITE)
-                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                val baos = ByteArrayOutputStream()
-                                bitmap.compress(Bitmap.CompressFormat.PNG, 90, baos)
-                                pageBytes = baos.toByteArray()
-                            }
-                        }
-                    }
-                }
-            }
+            val pdfText = item.extractedText?.takeIf { it.isNotBlank() }
+                ?: runCatching { extractPdfTextFromBytes(file.readBytes()) }.getOrNull()
             MediaPreviewData(
                 title = title,
-                subtitle = "$subtitle • $pageCount page(s)",
-                imageBytes = pageBytes,
-                textContent = item.extractedText
+                subtitle = subtitle,
+                imageBytes = null,
+                textContent = pdfText,
+                originalData = pdfText
             )
         }
 
         ext in setOf("csv", "tsv") -> {
-            val raw = runCatching { file.readText() }.getOrNull() ?: item.extractedText.orEmpty()
-            val rows = DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
+            val raw = item.extractedText?.takeIf { it.isNotBlank() }
+                ?: runCatching { file.readText() }.getOrNull().orEmpty()
+            val rows = if (raw.contains(" | ")) {
+                DocumentPreviewParser.parseCsvOrTsv(raw, '|')
+            } else {
+                DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
+            }
             MediaPreviewData(
                 title = title,
                 subtitle = "$subtitle • ${rows.size} row(s)",
                 tableRows = rows,
-                textContent = if (rows.isEmpty()) raw else null
+                textContent = if (rows.isEmpty()) raw else null,
+                originalData = raw
             )
         }
 
         item.contentType == ContentType.DOCX || ext in setOf("docx", "xlsx") -> {
             var rows: List<List<String>> = emptyList()
-            var docText: String? = null
-            runCatching {
-                ZipFile(file).use { zip ->
-                    val wordEntry = zip.getEntry("word/document.xml")
-                    if (wordEntry != null) {
-                        val xml = zip.getInputStream(wordEntry).bufferedReader().readText()
-                        docText = DocumentPreviewParser.parseDocxXml(xml)
-                    } else {
-                        val sheetEntry = zip.getEntry("xl/worksheets/sheet1.xml")
-                            ?: zip.entries().asSequence().firstOrNull { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
-                        if (sheetEntry != null) {
-                            val sharedStringsXml = zip.getEntry("xl/sharedStrings.xml")?.let {
-                                zip.getInputStream(it).bufferedReader().readText()
+            var docText: String? = item.extractedText
+            if (ext == "xlsx" || (docText?.contains(" | ") == true)) {
+                val existingPipeRows = docText
+                    ?.takeIf { it.contains(" | ") }
+                    ?.let { DocumentPreviewParser.parseCsvOrTsv(it, '|') }
+                    .orEmpty()
+                if (existingPipeRows.isNotEmpty()) {
+                    rows = existingPipeRows
+                }
+            }
+            if (rows.isEmpty() && docText.isNullOrBlank()) {
+                runCatching {
+                    ZipFile(file).use { zip ->
+                        val wordEntry = zip.getEntry("word/document.xml")
+                        if (wordEntry != null) {
+                            val xml = zip.getInputStream(wordEntry).bufferedReader().readText()
+                            docText = DocumentPreviewParser.parseDocxXml(xml)
+                        } else {
+                            val sheetEntry = zip.getEntry("xl/worksheets/sheet1.xml")
+                                ?: zip.entries().asSequence().firstOrNull { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
+                            if (sheetEntry != null) {
+                                val sharedStringsXml = zip.getEntry("xl/sharedStrings.xml")?.let {
+                                    zip.getInputStream(it).bufferedReader().readText()
+                                }
+                                val sheetXml = zip.getInputStream(sheetEntry).bufferedReader().readText()
+                                rows = DocumentPreviewParser.parseXlsxXml(sharedStringsXml, sheetXml)
                             }
-                            val sheetXml = zip.getInputStream(sheetEntry).bufferedReader().readText()
-                            rows = DocumentPreviewParser.parseXlsxXml(sharedStringsXml, sheetXml)
                         }
                     }
                 }
@@ -113,17 +132,22 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
                 title = title,
                 subtitle = if (rows.isNotEmpty()) "$subtitle • ${rows.size} row(s)" else subtitle,
                 tableRows = rows,
-                textContent = if (rows.isEmpty()) (docText ?: item.extractedText ?: "Unable to preview document.") else null
+                textContent = if (rows.isEmpty()) (docText ?: "Unable to preview document.") else null,
+                originalData = if (rows.isNotEmpty()) DocumentPreviewParser.formatTableAsText(rows) else docText
             )
         }
 
         else -> {
-            val rawText = runCatching { file.readText().take(32_000) }.getOrNull() ?: item.extractedText
+            val fileText = runCatching { file.readText().take(32_000) }.getOrNull()
+            val effectiveText = item.extractedText?.takeIf { it.isNotBlank() } ?: fileText
             MediaPreviewData(
                 title = title,
                 subtitle = subtitle,
-                textContent = rawText ?: "No text content."
+                textContent = effectiveText ?: "No text content.",
+                originalData = effectiveText ?: fileText
             )
         }
     }
+
+    enrichMediaPreviewForItem(item, base, readBytesHelper)
 }

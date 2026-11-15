@@ -1,10 +1,14 @@
 package com.bhaskar.tangle
 
 import com.bhaskar.tangle.data.parsing.JvmPdfExtractor
+import com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl
+import com.bhaskar.tangle.domain.inference.DesktopInferenceClient
 import com.bhaskar.tangle.domain.model.ContentType
+import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SharedLogicDesktopTest {
@@ -23,11 +27,11 @@ class SharedLogicDesktopTest {
 
     @Test
     fun testDesktopStreamStopDetectionPreventsRepetitionLoops() {
-        val client = com.bhaskar.tangle.domain.inference.DesktopInferenceClient()
+        val client = DesktopInferenceClient()
         // Short incomplete text should keep generating
-        kotlin.test.assertFalse(client.shouldStopGeneration("Based on your notes, you"))
+        assertFalse(client.shouldStopGeneration("Based on your notes, you"))
         // Single complete sentence without paragraph break should keep generating until paragraph break
-        kotlin.test.assertFalse(client.shouldStopGeneration("Based on your notes, you are flying to Tokyo Narita."))
+        assertFalse(client.shouldStopGeneration("Based on your notes, you are flying to Tokyo Narita."))
         // First paragraph break (\n\n) stops immediately before repeating paragraph 2
         assertTrue(
             client.shouldStopGeneration(
@@ -43,17 +47,17 @@ class SharedLogicDesktopTest {
 
     @Test
     fun testDesktopInferenceClientLiveEndToEndWhenModelPresent() = runBlocking {
-        val client = com.bhaskar.tangle.domain.inference.DesktopInferenceClient()
+        val client = DesktopInferenceClient()
         if (!client.isAvailable) return@runBlocking
 
-        val tool = com.bhaskar.tangle.data.tools.AnswerFromContextToolImpl(client)
+        val tool = AnswerFromContextToolImpl(client)
         val notes = listOf(
             "ANA Flight NH105 from SFO to Tokyo Narita (NRT) on Oct 24, 2026. Seat 14A, Confirmation #XY9821.",
             "Hotel Booking: Shinjuku Granbell Hotel, Tokyo. Check-in Oct 25, 2026 for 5 nights. Reservation #HTL-5520, Total: \$1,100 (\$220/night)."
         )
 
         val r1 = tool.execute(
-            com.bhaskar.tangle.domain.tools.AnswerFromContextInput(
+            AnswerFromContextInput(
                 question = "where this flight will take me",
                 relevantItemTexts = notes
             )
@@ -68,7 +72,7 @@ class SharedLogicDesktopTest {
             "Assistant: The flight number is NH105."
         )
         val r3 = tool.execute(
-            com.bhaskar.tangle.domain.tools.AnswerFromContextInput(
+            AnswerFromContextInput(
                 question = "what is the price",
                 relevantItemTexts = notes,
                 conversationHistory = historyAfterQ2
@@ -78,7 +82,7 @@ class SharedLogicDesktopTest {
         assertTrue(!r3.answer.equals("The flight number is NH105.", ignoreCase = true), "Q3 must not repeat flight number: ${r3.answer}")
 
         val r4 = tool.execute(
-            com.bhaskar.tangle.domain.tools.AnswerFromContextInput(
+            AnswerFromContextInput(
                 question = "is mount fuji is there where im going",
                 relevantItemTexts = notes,
                 conversationHistory = historyAfterQ2

@@ -12,4 +12,6 @@ interface ItemRepository {
     suspend fun getById(id: ItemId): Item?
     suspend fun getBySpaceId(spaceId: SpaceId): List<Item>
     suspend fun delete(id: ItemId)
+    suspend fun getAll(): List<Item>
+    suspend fun searchDatabase(query: String): List<Item>
 }

@@ -2,6 +2,7 @@ package com.bhaskar.tangle.domain.inference
 
 import android.content.Context
 import com.bhaskar.tangle.TangleApplication
+import com.bhaskar.tangle.data.network.downloadWithKtor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,7 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
     override val status: StateFlow<ModelStatus> = _status.asStateFlow()
 
     init {
-        refreshStatus()
+        scope.launch { refreshStatus() }
     }
 
     private fun validFileNames(): List<String> {
@@ -118,6 +119,7 @@ class AndroidModelDownloader(private val context: Context) : ModelDownloader {
             }
             ModelRole.ACTION -> {
                 File(modelsDir, ModelStatus.DEFAULT_ACTION_FILE).delete()
+                File(modelsDir, ModelStatus.LEGACY_ACTION_FILE).delete()
             }
             ModelRole.REASONING -> {
                 ModelStatus.findReasoningFileName(validFileNames())?.let { File(modelsDir, it).delete() }

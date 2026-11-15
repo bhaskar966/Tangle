@@ -1,14 +1,5 @@
 package com.bhaskar.tangle.domain.inference
 
-import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.HttpHeaders
-import io.ktor.http.contentLength
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.flow.StateFlow
 
 enum class ModelRole {
@@ -44,9 +35,10 @@ data class ModelStatus(
         const val DEFAULT_LLM_FILE = "gemma-4-E2B-it.litertlm"
         const val DEFAULT_LLM_URL =
             "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
-        const val DEFAULT_ACTION_FILE = "functiongemma-270m-ft-mobile-actions.litertlm"
+        const val DEFAULT_ACTION_FILE = "mobile-actions_q8_ekv1024.litertlm"
         const val DEFAULT_ACTION_URL =
-            "https://huggingface.co/litert-community/functiongemma-270m-ft-mobile-actions-litert-lm/resolve/main/functiongemma-270m-ft-mobile-actions.litertlm"
+            "https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/resolve/main/mobile-actions_q8_ekv1024.litertlm"
+        const val LEGACY_ACTION_FILE = "functiongemma-270m-ft-mobile-actions.litertlm"
         const val DEFAULT_EMBEDDING_FILE = "embeddinggemma-2-text-270m.litertlm"
         const val DEFAULT_EMBEDDING_URL =
             "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/main/embeddinggemma-2-text-270m.litertlm"
@@ -75,6 +67,7 @@ data class ModelStatus(
 
         fun findActionFileName(availableFiles: Collection<String>): String? {
             if (DEFAULT_ACTION_FILE in availableFiles) return DEFAULT_ACTION_FILE
+            if (LEGACY_ACTION_FILE in availableFiles) return LEGACY_ACTION_FILE
             return availableFiles.firstOrNull { name ->
                 val lower = name.lowercase()
                 lower.endsWith(".litertlm") &&
@@ -124,50 +117,6 @@ interface ModelDownloader {
     fun deleteModel(
         targetFileName: String = ModelStatus.DEFAULT_LLM_FILE
     )
-}
-
-internal suspend fun downloadWithKtor(
-    url: String,
-    onProgress: (Int) -> Unit,
-    onChunk: (ByteArray, Int) -> Unit
-) {
-    val client = HttpClient {
-        followRedirects = true
-        install(HttpTimeout) {
-            connectTimeoutMillis = 20_000
-            socketTimeoutMillis = 60_000
-        }
-    }
-    try {
-        client.prepareGet(url) {
-            header(HttpHeaders.UserAgent, "Tangle-App/1.0")
-        }.execute { response ->
-            if (!response.status.isSuccess()) {
-                throw IllegalStateException("HTTP ${response.status.value} from $url")
-            }
-            val totalBytes = response.contentLength() ?: -1L
-            val channel = response.bodyAsChannel()
-            val buffer = ByteArray(16 * 1024)
-            var downloadedBytes = 0L
-            var lastPct = 0
-
-            while (!channel.isClosedForRead) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read <= 0) break
-                onChunk(buffer, read)
-                downloadedBytes += read
-                if (totalBytes > 0L) {
-                    val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 99)
-                    if (pct > lastPct) {
-                        lastPct = pct
-                        onProgress(pct)
-                    }
-                }
-            }
-        }
-    } finally {
-        client.close()
-    }
 }
 
 expect fun getModelDownloader(): ModelDownloader

@@ -3,6 +3,8 @@ package com.bhaskar.tangle.data.platform
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.IntentCompat
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.usecase.CaptureItemUseCase
 import kotlinx.coroutines.CoroutineScope
@@ -23,13 +25,15 @@ class ShareIntentHandler(
 
         CoroutineScope(Dispatchers.IO).launch {
             if (Intent.ACTION_SEND == action) {
-                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uri ->
+                val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                streamUri?.let { uri ->
                     handleUri(uri, type)
                 } ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
                     handleText(text)
                 }
             } else if (Intent.ACTION_SEND_MULTIPLE == action) {
-                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.forEach { uri ->
+                val streamUris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                streamUris?.forEach { uri ->
                     handleUri(uri, type)
                 }
             }
@@ -63,8 +67,8 @@ class ShareIntentHandler(
 
     private fun resolveDisplayName(uri: Uri, mimeType: String): String {
         val queried = runCatching {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
             }
         }.getOrNull()

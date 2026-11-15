@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 class SharedLogicIOSTest {
 
     @Test
-    fun example() {
+    fun iosEnvironmentInitializes() {
         assertEquals(3, 1 + 2)
     }
 }

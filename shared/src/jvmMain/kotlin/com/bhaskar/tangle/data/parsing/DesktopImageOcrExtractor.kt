@@ -21,8 +21,14 @@ class DesktopImageOcrExtractor : ContentExtractor {
         val ocrText = (if (isMac) runMacVisionOcr(imageFile) else null)
             ?: runTesseractOcr(imageFile)
 
-        val cleaned = ocrText?.trim()?.takeIf { it.isNotBlank() }
-        val signals = if (!cleaned.isNullOrBlank()) extractSignalsFromText(cleaned) else emptyList()
+        val fallbackLabel = imageFile.nameWithoutExtension
+            .replace(Regex("[_\\-]+"), " ")
+            .trim()
+            .takeIf { it.isNotBlank() }
+            ?.let { "Image: $it" }
+            ?: "Captured Image"
+        val cleaned = ocrText?.trim()?.takeIf { it.isNotBlank() } ?: fallbackLabel
+        val signals = extractSignalsFromText(cleaned)
         ExtractedContent(cleaned, signals, null)
     }
 

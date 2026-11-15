@@ -1,7 +1,6 @@
-@file:Suppress("DEPRECATION")
 package com.bhaskar.tangle.domain.model
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 data class Space(
     val id: SpaceId,

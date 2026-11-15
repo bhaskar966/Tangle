@@ -13,4 +13,5 @@ sealed interface InboxIntent {
     data class MoveItem(val id: ItemId, val targetSpaceId: SpaceId?) : InboxIntent
     data class SplitToNewSpace(val id: ItemId, val newSpaceName: String) : InboxIntent
     data class DeleteItem(val id: ItemId) : InboxIntent
+    data class SelectFilter(val filterMode: Int, val spaceId: SpaceId? = null) : InboxIntent
 }

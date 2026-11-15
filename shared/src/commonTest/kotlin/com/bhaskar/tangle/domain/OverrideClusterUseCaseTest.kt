@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 class OverrideClusterUseCaseTest {
 
     @Test
-    fun override_updates_spaceId_and_decision_method_to_USER_MANUAL() = runBlocking {
+    fun overrideUpdatesSpaceIdAndManualDecisionMethod() = runBlocking {
         val repo = FakeItemRepository()
         val useCase = OverrideClusterUseCase(repo)
         
@@ -44,7 +44,7 @@ class OverrideClusterUseCaseTest {
     }
 
     @Test
-    fun override_invokes_injected_VectorEmbeddingClient_and_persists_vector() = runBlocking {
+    fun overrideInvokesEmbeddingClientAndPersistsVector() = runBlocking {
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
         val vectorStore = FakeVectorStoreRepository()
@@ -87,7 +87,7 @@ class OverrideClusterUseCaseTest {
     }
 
     @Test
-    fun override_marks_target_Space_as_isUserCreated() = runBlocking {
+    fun overrideMarksTargetSpaceAsUserCreated() = runBlocking {
         val itemRepo = FakeItemRepository()
         val spaceRepo = FakeSpaceRepository()
         val vectorStore = FakeVectorStoreRepository()

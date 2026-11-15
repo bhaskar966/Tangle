@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.domain.inference
 
-import com.bhaskar.tangle.data.network.PeerNetworkTransport
+import com.bhaskar.tangle.domain.network.PeerNetworkTransport
+import com.bhaskar.tangle.data.network.createLanHttpClient
 import com.bhaskar.tangle.domain.network.PeerNetworkController
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.withTimeout

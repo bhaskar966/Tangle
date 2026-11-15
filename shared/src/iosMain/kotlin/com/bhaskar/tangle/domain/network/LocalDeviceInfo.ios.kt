@@ -1,5 +1,7 @@
 package com.bhaskar.tangle.domain.network
 
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -7,7 +9,6 @@ import kotlinx.cinterop.interpretPointed
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
@@ -24,12 +25,23 @@ import platform.UIKit.UIDevice
 import platform.darwin.freeifaddrs
 import platform.darwin.getifaddrs
 import platform.darwin.ifaddrs
-import platform.darwin.inet_ntoa
 import platform.posix.AF_INET
+import platform.posix.INADDR_ANY
+import platform.posix.SOCK_STREAM
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_REUSEADDR
+import platform.posix.bind
+import platform.posix.close
 import platform.posix.memcpy
+import platform.posix.memset
+import platform.posix.setsockopt
+import platform.posix.sockaddr
 import platform.posix.sockaddr_in
+import platform.posix.socket
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.sizeOf
 
-@OptIn(ExperimentalForeignApi::class)
 actual fun getLocalDeviceInfo(): LocalDeviceInfo {
     val device = UIDevice.currentDevice
     val deviceId = device.identifierForVendor?.UUIDString ?: NSUUID().UUIDString
@@ -63,10 +75,8 @@ actual fun getSharedItemsDirectoryPath(): String {
     return sharedDir
 }
 
-@OptIn(ExperimentalForeignApi::class)
 actual fun localFileExists(path: String): Boolean {
-    if (path.isBlank()) return false
-    return NSFileManager.defaultManager.fileExistsAtPath(path)
+    return path.isNotBlank() && NSFileManager.defaultManager.fileExistsAtPath(path)
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -91,7 +101,7 @@ actual fun readLocalItemFileBytes(pathOrFileName: String): ByteArray? {
     return bytes
 }
 
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual fun writeSharedItemFileBytes(fileName: String, bytes: ByteArray): String? {
     val safeName = fileName.substringAfterLast('/')
         .replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -109,8 +119,39 @@ actual fun writeSharedItemFileBytes(fileName: String, bytes: ByteArray): String?
 }
 
 @OptIn(ExperimentalForeignApi::class)
+actual fun findAvailableLocalPort(preferredPort: Int): Int = memScoped {
+    val startPort = preferredPort.coerceIn(1024, 65500)
+    for (candidate in startPort..(startPort + 20)) {
+        val fd = socket(AF_INET, SOCK_STREAM, 0)
+        if (fd < 0) continue
+        try {
+            val reuse = alloc<IntVar>()
+            reuse.value = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reuse.ptr, sizeOf<IntVar>().toUInt())
+
+            val addr = alloc<sockaddr_in>()
+            memset(addr.ptr, 0, sizeOf<sockaddr_in>().toULong())
+            addr.sin_len = sizeOf<sockaddr_in>().toUByte()
+            addr.sin_family = AF_INET.toUByte()
+            val portU16 = candidate.toUShort()
+            val netPort = ((portU16.toInt() and 0xFF) shl 8) or ((portU16.toInt() shr 8) and 0xFF)
+            addr.sin_port = netPort.toUShort()
+            addr.sin_addr.s_addr = INADDR_ANY
+
+            val bound = bind(fd, addr.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().toUInt())
+            if (bound == 0) {
+                return candidate
+            }
+        } finally {
+            close(fd)
+        }
+    }
+    return preferredPort
+}
+
+@OptIn(ExperimentalForeignApi::class)
 private fun resolveIosLocalIpv4(): String = memScoped {
-    val ifap = alloc<kotlinx.cinterop.CPointerVar<ifaddrs>>()
+    val ifap = alloc<CPointerVar<ifaddrs>>()
     if (getifaddrs(ifap.ptr) != 0) return "127.0.0.1"
     var fallbackIp: String? = null
     try {

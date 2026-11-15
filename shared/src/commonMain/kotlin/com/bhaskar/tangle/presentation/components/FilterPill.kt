@@ -1,0 +1,115 @@
+package com.bhaskar.tangle.presentation.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.presentation.theme.SpacePigment
+import com.bhaskar.tangle.presentation.theme.TangleTheme
+
+/**
+ * Filter Pill:
+ * - Outline capsule for category / scope filtering
+ * - Selected state = solid ink capsule ("ink is action and location")
+ * - Earned color: pigment dot displayed when associated with a Space
+ */
+@Composable
+fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pigment: SpacePigment? = null,
+    count: Int? = null
+) {
+    val containerColor = if (selected) {
+        TangleTheme.colors.ink
+    } else {
+        TangleTheme.colors.surface
+    }
+
+    val textColor = if (selected) {
+        TangleTheme.colors.onInk
+    } else {
+        TangleTheme.colors.ink
+    }
+
+    val borderColor = if (selected) {
+        Color.Transparent
+    } else {
+        TangleTheme.colors.hairline
+    }
+
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        // Earned color pigment dot
+        if (pigment != null) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) TangleTheme.colors.onInk else pigment.fill)
+            )
+        }
+
+        Text(
+            text = label,
+            style = TangleTheme.typography.label,
+            color = textColor
+        )
+
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = TangleTheme.typography.caption,
+                color = if (selected) textColor.copy(alpha = 0.8f) else TangleTheme.colors.ink2
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+fun FilterPillPreview() {
+    TangleTheme(darkTheme = false) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterPill(label = "All", selected = true, count = 23, onClick = {})
+            FilterPill(label = "Unsorted", selected = false, count = 3, onClick = {})
+            FilterPill(label = "Japan Trip", selected = false, pigment = SpacePigment.TANGERINE, count = 8, onClick = {})
+        }
+    }
+}
+
+@Preview
+@Composable
+fun FilterPillDarkPreview() {
+    TangleTheme(darkTheme = true) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterPill(label = "All", selected = true, count = 23, onClick = {})
+            FilterPill(label = "Taxes", selected = false, pigment = SpacePigment.MUSTARD, count = 12, onClick = {})
+        }
+    }
+}

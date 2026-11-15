@@ -22,6 +22,8 @@ class FakeSpaceRepository : SpaceRepository {
 
     override fun observeAll(): Flow<List<Space>> = flow
 
+    override suspend fun getAll(): List<Space> = spaces.values.toList()
+
     override suspend fun getById(id: SpaceId): Space? = spaces[id]
 
     override suspend fun delete(id: SpaceId) {

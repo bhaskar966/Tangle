@@ -1,14 +1,18 @@
 package com.bhaskar.tangle.domain.inference
 
 import com.bhaskar.tangle.domain.model.AgentToolSpec
-import com.bhaskar.tangle.domain.model.ToolInvocation
 
+/**
+ * Contract for managing local neural inference across the 3-model RAM residency cascade:
+ * [ModelRole.EMBEDDING], [ModelRole.REASONING], and [ModelRole.ACTION].
+ *
+ * Implementations enforce strict single-model RAM residency guarded by synchronization mutexes,
+ * ensuring low-memory mobile devices avoid OS process termination while switching between specialized weights.
+ */
 interface OnDeviceInferenceClient : InferenceClient {
     val isAvailable: Boolean
     val loadedRole: ModelRole?
-        get() = null
     val loadedModelPath: String?
-        get() = null
 
     suspend fun runTask(
         prompt: String,
@@ -19,22 +23,5 @@ interface OnDeviceInferenceClient : InferenceClient {
         prompt: String,
         availableTools: List<AgentToolSpec> = emptyList(),
         role: ModelRole
-    ): InferenceResult = runTask(prompt, availableTools)
-
-    override suspend fun generateResponse(
-        prompt: String,
-        role: ModelRole
-    ): String {
-        return when (val result = runTask(prompt = prompt, availableTools = emptyList(), role = role)) {
-            is InferenceResult.Success -> result.rawText
-            is InferenceResult.Unavailable -> ""
-            is InferenceResult.Error -> throw result.cause
-        }
-    }
-}
-
-sealed interface InferenceResult {
-    data class Success(val rawText: String, val toolInvocation: ToolInvocation?) : InferenceResult
-    data class Unavailable(val reason: String) : InferenceResult
-    data class Error(val cause: Throwable) : InferenceResult
+    ): InferenceResult
 }

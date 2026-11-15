@@ -5,6 +5,7 @@ import com.bhaskar.tangle.TangleApplication
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.ServerSocket
 import java.util.UUID
 
 actual fun getLocalDeviceInfo(): LocalDeviceInfo {
@@ -78,6 +79,17 @@ actual fun writeSharedItemFileBytes(fileName: String, bytes: ByteArray): String?
         dest.writeBytes(bytes)
         dest.absolutePath
     }.getOrNull()
+}
+
+actual fun findAvailableLocalPort(preferredPort: Int): Int {
+    val startPort = preferredPort.coerceIn(1024, 65500)
+    for (candidate in startPort..(startPort + 20)) {
+        val available = runCatching {
+            ServerSocket(candidate).use { true }
+        }.getOrDefault(false)
+        if (available) return candidate
+    }
+    return preferredPort
 }
 
 private fun resolveAndroidLocalIpv4(): String {

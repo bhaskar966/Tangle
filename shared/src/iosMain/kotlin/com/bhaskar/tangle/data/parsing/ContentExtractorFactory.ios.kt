@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.data.parsing
 
 import com.bhaskar.tangle.domain.model.ContentType
+import com.bhaskar.tangle.domain.platform.DocumentPreviewParser
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +18,9 @@ import platform.Vision.VNRecognizedTextObservation
 import platform.Vision.VNRequestTextRecognitionLevelAccurate
 
 @OptIn(ExperimentalForeignApi::class)
-class IosTextExtractor : ContentExtractor {
+class IosTextExtractor(
+    private val webLinkExtractor: WebLinkExtractor = WebLinkExtractor()
+) : ContentExtractor {
     override suspend fun extract(rawPath: String, contentType: ContentType): ExtractedContent = withContext(Dispatchers.Default) {
         val text = runCatching {
             if (rawPath.isBlank()) {
@@ -30,8 +33,26 @@ class IosTextExtractor : ContentExtractor {
                 rawPath.trim().takeIf { it.isNotBlank() }
             }
         }.getOrNull()
-        val signals = if (!text.isNullOrBlank()) extractSignalsFromText(text) else emptyList()
-        ExtractedContent(text, signals, null)
+        if (text.isNullOrBlank()) {
+            return@withContext ExtractedContent(null, emptyList(), null)
+        }
+        val lowerPath = rawPath.lowercase()
+        if (!lowerPath.startsWith("http://") &&
+            !lowerPath.startsWith("https://") &&
+            (lowerPath.endsWith(".csv") || lowerPath.endsWith(".tsv"))
+        ) {
+            val delimiter = if (lowerPath.endsWith(".tsv")) '\t' else ','
+            val rows = DocumentPreviewParser.parseCsvOrTsv(
+                text = text.take(64_000),
+                delimiter = delimiter,
+                maxRows = 30,
+                maxCols = 8
+            )
+            val formatted = DocumentPreviewParser.formatTableAsText(rows).ifBlank { text.take(4000) }
+            val signals = extractSignalsFromText(formatted)
+            return@withContext ExtractedContent(formatted, signals, null)
+        }
+        webLinkExtractor.extractFromText(text)
     }
 }
 
@@ -41,7 +62,7 @@ class IosPdfExtractor : ContentExtractor {
         val text = runCatching {
             if (!NSFileManager.defaultManager.fileExistsAtPath(rawPath)) return@runCatching null
             val url = NSURL.fileURLWithPath(rawPath)
-            val pdfDoc = PDFDocument(uRL = url) ?: return@runCatching null
+            val pdfDoc = PDFDocument(uRL = url)
             val pageCount = pdfDoc.pageCount.toInt()
             buildString {
                 for (i in 0 until pageCount) {
@@ -72,15 +93,24 @@ class IosImageOcrExtractor : ContentExtractor {
             val handler = VNImageRequestHandler(uRL = url, options = emptyMap<Any?, Any>())
             val ok = handler.performRequests(listOf(request), error = null)
             if (!ok) return@runCatching null
-            val observations = request.results as? List<*> ?: return@runCatching null
+            val observations = request.results ?: return@runCatching null
             observations.mapNotNull { obs ->
                 val observation = obs as? VNRecognizedTextObservation ?: return@mapNotNull null
                 val candidate = observation.topCandidates(1u).firstOrNull() as? VNRecognizedText
                 candidate?.string?.trim()?.takeIf { it.isNotBlank() }
             }.joinToString("\n").trim().takeIf { it.isNotBlank() }
         }.getOrNull()
-        val signals = if (!text.isNullOrBlank()) extractSignalsFromText(text) else emptyList()
-        ExtractedContent(text, signals, null)
+        val fallbackLabel = rawPath
+            .substringAfterLast('/')
+            .substringBeforeLast('.')
+            .replace(Regex("[_\\-]+"), " ")
+            .trim()
+            .takeIf { it.isNotBlank() }
+            ?.let { "Image: $it" }
+            ?: "Captured Image"
+        val effectiveText = text?.trim()?.takeIf { it.isNotBlank() } ?: fallbackLabel
+        val signals = extractSignalsFromText(effectiveText)
+        ExtractedContent(effectiveText, signals, null)
     }
 }
 

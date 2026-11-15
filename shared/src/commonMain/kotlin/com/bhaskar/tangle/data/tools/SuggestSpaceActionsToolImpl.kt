@@ -1,6 +1,8 @@
 package com.bhaskar.tangle.data.tools
 
+import com.bhaskar.tangle.data.parsing.WebLinkParser
 import com.bhaskar.tangle.domain.inference.InferenceClient
+import com.bhaskar.tangle.domain.inference.InferenceConstants
 import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.SpaceAction
@@ -19,13 +21,18 @@ class SuggestSpaceActionsToolImpl(
             return SuggestSpaceActionsOutput(emptyList())
         }
 
-        val joinedSnippets = snippets.take(8).mapIndexed { index, text ->
-            "[${index + 1}] ${text.take(240)}"
+        val joinedSnippets = snippets.take(InferenceConstants.MAX_ACTION_SNIPPETS).mapIndexed { index, text ->
+            "[${index + 1}] ${text.take(InferenceConstants.MAX_ACTION_SNIPPET_LENGTH)}"
         }.joinToString("\n")
 
         val prompt = """
             Task: Suggest up to 3 actionable mobile shortcuts for the space "${input.spaceName}" based on its notes.
-            Allowed TYPE values: COPY_VALUE, SUM_EXPENSES, REMINDER, OPEN_LINK, SUMMARY_NOTE
+            Allowed TYPE values:
+            - OPEN_LINK: If notes contain domain links or web references (e.g. Amazon order history, airline check-in like lot.com/ana.co.jp, hotel reservations, or invoices). Format PAYLOAD as a valid URL starting with https://.
+            - REMINDER: If notes mention specific dates, flight times, or appointments. Format PAYLOAD with event title and date.
+            - COPY_VALUE: If notes contain confirmation codes, flight PNRs, booking IDs, or passwords. Format PAYLOAD with the exact code.
+            - SUM_EXPENSES: If notes contain itemized receipts or costs. Format PAYLOAD with total sum.
+            - SUMMARY_NOTE: If a quick overview note is useful.
             Output format (1 action per line, maximum 3 lines, no extra text):
             TYPE | LABEL | PAYLOAD
 
@@ -69,7 +76,12 @@ class SuggestSpaceActionsToolImpl(
 
             val type = parseActionType(parts[0]) ?: continue
             val label = parts[1].trim('*', '"', '\'', '`', ' ').takeIf { it.isNotBlank() } ?: continue
-            val payload = parts.drop(2).joinToString(" | ").trim('`', '"', '\'', ' ').takeIf { it.isNotBlank() } ?: continue
+            val rawPayload = parts.drop(2).joinToString(" | ").trim('`', '"', '\'', ' ').takeIf { it.isNotBlank() } ?: continue
+            val payload = if (type == SpaceActionType.OPEN_LINK) {
+                if (!rawPayload.startsWith("http://", ignoreCase = true) && !rawPayload.startsWith("https://", ignoreCase = true)) {
+                    "https://$rawPayload"
+                } else rawPayload
+            } else rawPayload
 
             results.add(
                 SpaceAction(
@@ -138,17 +150,30 @@ class SuggestSpaceActionsToolImpl(
             )
         }
 
-        // 2. Extract URLs
-        val firstUrl = URL_REGEX.find(combined)?.value?.trimEnd('.', ',', ';', ')')
-        if (!firstUrl.isNullOrBlank() && actions.size < 3) {
-            actions.add(
-                SpaceAction(
-                    label = "Open Link",
-                    actionType = SpaceActionType.OPEN_LINK,
-                    payload = firstUrl,
-                    reasoning = "Deterministic fallback: detected URL in space items"
+        // 2. Extract URLs and domain deep-links (Amazon, airlines, hotel bookings, receipts)
+        val domainMatch = DOMAIN_OR_URL_REGEX.find(combined)?.value?.trimEnd('.', ',', ';', ')')
+        if (!domainMatch.isNullOrBlank() && actions.size < 3) {
+            actions.add(classifyUrlAction(domainMatch))
+        } else if (actions.size < 3) {
+            if (combined.contains("amazon", ignoreCase = true)) {
+                actions.add(
+                    SpaceAction(
+                        label = "Open Amazon Order",
+                        actionType = SpaceActionType.OPEN_LINK,
+                        payload = "https://www.amazon.com/gp/css/order-history",
+                        reasoning = "Official Amazon order history link"
+                    )
                 )
-            )
+            } else if (combined.contains("lot", ignoreCase = true) && (combined.contains("flight", ignoreCase = true) || combined.contains("pnr", ignoreCase = true))) {
+                actions.add(
+                    SpaceAction(
+                        label = "Open LOT Airlines",
+                        actionType = SpaceActionType.OPEN_LINK,
+                        payload = "https://www.lot.com/my-booking",
+                        reasoning = "Official LOT flight management portal"
+                    )
+                )
+            }
         }
 
         // 3. Extract Dates for Reminders
@@ -193,6 +218,34 @@ class SuggestSpaceActionsToolImpl(
         return actions.take(3)
     }
 
+    internal fun classifyUrlAction(rawUrl: String): SpaceAction {
+        val cleanUrl = rawUrl.trim().trimEnd('.', ',', ';', ')')
+        val effectiveUrl = if (cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)) {
+            cleanUrl
+        } else {
+            "https://$cleanUrl"
+        }
+        val lower = cleanUrl.lowercase()
+        val (label, reasoning) = when {
+            lower.contains("amazon.") -> "Open Amazon Order" to "Direct link to Amazon order / tracking"
+            lower.contains("lot.com") || lower.contains("airline") || lower.contains("flight") || lower.contains("ana.co") || lower.contains("delta.com") || lower.contains("lufthansa") -> "Open Flight Manager" to "Official airline check-in & flight status"
+            lower.contains("booking.com") || lower.contains("airbnb.") || lower.contains("hotels.com") || lower.contains("hotel") -> "Open Reservation" to "Official stay & booking confirmation"
+            lower.contains("uber.") || lower.contains("lyft.") -> "Open Ride Details" to "Transportation receipt & route"
+            lower.contains("stripe.") || lower.contains("invoice") || lower.contains("receipt") -> "View Receipt" to "Official payment & invoice page"
+            else -> {
+                val domain = WebLinkParser.extractDomain(effectiveUrl)
+                val actionLabel = if (domain.isNotBlank()) "Open on $domain" else "Open Official Page"
+                actionLabel to "Official web link extracted from memory"
+            }
+        }
+        return SpaceAction(
+            label = label,
+            actionType = SpaceActionType.OPEN_LINK,
+            payload = effectiveUrl,
+            reasoning = reasoning
+        )
+    }
+
     private fun formatAmount(symbol: String, value: Double): String {
         val roundedCents = (value * 100.0).roundToLong()
         return if (roundedCents % 100L == 0L) {
@@ -210,7 +263,9 @@ class SuggestSpaceActionsToolImpl(
             """(?:([₹$€£¥]|USD|INR|EUR|GBP|JPY|Rs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?))|(?:(\d[\d,]*(?:\.\d{1,2})?)\s*(USD|INR|EUR|GBP|JPY))""",
             RegexOption.IGNORE_CASE
         )
-        private val URL_REGEX = Regex("""https?://[^\s)\]"'>]+""", RegexOption.IGNORE_CASE)
+        val DOMAIN_OR_URL_REGEX = Regex(
+            """(?i)\b(?:https?://[^\s)\]"'>]+|(?:www\.)?(?:[a-zA-Z0-9-]+\.)+(?:com|org|net|io|in|de|pl|jp|co|uk|ai|app|dev|edu|gov)(?:/[^\s)\]"'>]*)?)"""
+        )
         private val DATE_REGEX = Regex(
             """\b(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?)\b""",
             RegexOption.IGNORE_CASE

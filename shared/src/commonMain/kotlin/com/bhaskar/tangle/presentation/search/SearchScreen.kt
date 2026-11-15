@@ -1,0 +1,925 @@
+package com.bhaskar.tangle.presentation.search
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.domain.model.ContentType
+import com.bhaskar.tangle.domain.model.ExtractionStatus
+import com.bhaskar.tangle.domain.model.Item
+import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.Space
+import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.displayDescription
+import com.bhaskar.tangle.domain.model.displayTitle
+import com.bhaskar.tangle.domain.search.SearchMatchResult
+import com.bhaskar.tangle.presentation.components.CircleIconButton
+import com.bhaskar.tangle.presentation.components.DotField
+import com.bhaskar.tangle.presentation.components.FilterPill
+import com.bhaskar.tangle.presentation.components.ItemContentThumbnail
+import com.bhaskar.tangle.presentation.components.ShortcutTicket
+import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.theme.SpacePigment
+import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.util.createClipEntry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.btn_cancel
+import tangle.shared.generated.resources.models_title
+import tangle.shared.generated.resources.nav_search
+import tangle.shared.generated.resources.peer_mesh_title
+import tangle.shared.generated.resources.search_filter_everything
+import tangle.shared.generated.resources.search_filter_images
+import tangle.shared.generated.resources.search_filter_notes
+import tangle.shared.generated.resources.search_filter_pdfs
+import tangle.shared.generated.resources.search_filter_receipts
+import tangle.shared.generated.resources.search_no_results_desc
+import tangle.shared.generated.resources.search_no_results_title
+import kotlin.time.Instant
+
+/**
+ * Search and Recall Primary Hub:
+ * - Pure MVI UI rendering SearchState and dispatching SearchIntent
+ * - Side-effects (clipboard copy, URI opening, toast feedback) handled via SearchEffect
+ */
+@Composable
+fun SearchScreen(
+    state: SearchState,
+    onIntent: (SearchIntent) -> Unit,
+    effects: Flow<SearchEffect> = emptyFlow(),
+    onItemClick: (Item) -> Unit,
+    onSpaceClick: (SpaceId) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPeerMesh: () -> Unit = {},
+    onAskQuery: (String) -> Unit = {},
+    onShowToast: (String) -> Unit = {},
+    stagedDraftText: String? = null,
+    onClearStagedDraft: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clipboard = LocalClipboard.current
+    val uriHandler = LocalUriHandler.current
+
+    LaunchedEffect(stagedDraftText) {
+        if (!stagedDraftText.isNullOrBlank()) {
+            onIntent(SearchIntent.StageClipboardDraft(stagedDraftText))
+            onClearStagedDraft?.invoke()
+        }
+    }
+
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
+            when (effect) {
+                is SearchEffect.CopyToClipboard -> {
+                    clipboard.setClipEntry(createClipEntry(effect.text))
+                }
+                is SearchEffect.OpenUrl -> {
+                    runCatching { uriHandler.openUri(effect.url) }
+                }
+                is SearchEffect.ShowToast -> {
+                    onShowToast(effect.message)
+                }
+            }
+        }
+    }
+
+    val query = state.query
+    val selectedTypeFilter = state.selectedTypeFilter
+    val quickDraftText = state.quickDraftText
+    val items = state.items
+    val spaces = state.spaces
+    val spacesById = state.spacesById
+    val filteredResults = state.filteredResults
+    val priorityItems = state.priorityItems
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TangleTheme.colors.canvas)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // --- HEADER ---
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.lg),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(Res.string.nav_search),
+                    style = TangleTheme.typography.display,
+                    color = TangleTheme.colors.ink
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircleIconButton(
+                        icon = TangleIcons.Wifi,
+                        contentDescription = stringResource(Res.string.peer_mesh_title),
+                        onClick = onOpenPeerMesh
+                    )
+                    CircleIconButton(
+                        icon = TangleIcons.Cpu,
+                        contentDescription = stringResource(Res.string.models_title),
+                        onClick = onOpenSettings
+                    )
+                }
+            }
+
+            // --- SUNKEN SEARCH FIELD (56 dp) ---
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TangleTheme.dimens.spacing.xxl)
+                    .height(TangleTheme.dimens.component.dockPillHeight)
+                    .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                    .background(TangleTheme.colors.surfaceSunken)
+                    .border(TangleTheme.dimens.stroke.thin, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                    .padding(horizontal = TangleTheme.dimens.spacing.xl),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.lg)
+                ) {
+                    Icon(
+                        imageVector = TangleIcons.Search,
+                        contentDescription = stringResource(Res.string.nav_search),
+                        tint = TangleTheme.colors.ink3,
+                        modifier = Modifier.size(TangleTheme.dimens.icon.md)
+                    )
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { onIntent(SearchIntent.UpdateQuery(it)) },
+                        textStyle = TangleTheme.typography.body.copy(color = TangleTheme.colors.ink),
+                        cursorBrush = SolidColor(TangleTheme.colors.ink),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        decorationBox = { innerTextField ->
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Search across all memories...",
+                                    style = TangleTheme.typography.body,
+                                    color = TangleTheme.colors.ink3
+                                )
+                            }
+                            innerTextField()
+                        }
+                    )
+                    if (query.isNotEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.btn_cancel),
+                            style = TangleTheme.typography.label,
+                            color = TangleTheme.colors.ink3,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onIntent(SearchIntent.UpdateQuery("")) }
+                                .padding(TangleTheme.dimens.spacing.xs)
+                        )
+                    }
+                }
+            }
+
+            // --- INLINE QUICK NOTE DRAFT CARD (when plain text pasted into draft) ---
+            AnimatedVisibility(visible = quickDraftText.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(TangleTheme.colors.surface)
+                        .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = TangleIcons.Clipboard,
+                                contentDescription = null,
+                                tint = TangleTheme.colors.ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Quick Note Draft (from Clipboard)",
+                                style = TangleTheme.typography.title,
+                                color = TangleTheme.colors.ink
+                            )
+                        }
+                        Text(
+                            text = "✕",
+                            style = TangleTheme.typography.label,
+                            color = TangleTheme.colors.ink3,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onIntent(SearchIntent.DismissQuickDraft) }
+                                .padding(4.dp)
+                        )
+                    }
+
+                    BasicTextField(
+                        value = quickDraftText,
+                        onValueChange = { onIntent(SearchIntent.UpdateQuickDraft(it)) },
+                        textStyle = TangleTheme.typography.body.copy(color = TangleTheme.colors.ink),
+                        cursorBrush = SolidColor(TangleTheme.colors.ink),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TangleTheme.colors.surfaceSunken)
+                            .padding(10.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(TangleTheme.colors.ink)
+                                .clickable { onIntent(SearchIntent.SaveQuickDraftToInbox) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Save to Inbox",
+                                style = TangleTheme.typography.label,
+                                color = TangleTheme.colors.onInk
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(TangleTheme.colors.surface)
+                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                                .clickable { onIntent(SearchIntent.SearchQuickDraftText) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Search this text",
+                                style = TangleTheme.typography.label,
+                                color = TangleTheme.colors.ink
+                            )
+                        }
+                    }
+                }
+            }
+
+            // --- SCOPE & TYPE FILTER PILLS ---
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+            ) {
+                SearchTypeFilter.entries.forEach { filter ->
+                    val label = when (filter) {
+                        SearchTypeFilter.ALL -> stringResource(Res.string.search_filter_everything)
+                        SearchTypeFilter.IMAGES -> stringResource(Res.string.search_filter_images)
+                        SearchTypeFilter.PDFS -> stringResource(Res.string.search_filter_pdfs)
+                        SearchTypeFilter.NOTES -> stringResource(Res.string.search_filter_notes)
+                        SearchTypeFilter.RECEIPTS -> stringResource(Res.string.search_filter_receipts)
+                    }
+                    FilterPill(
+                        label = label,
+                        count = null,
+                        selected = selectedTypeFilter == filter,
+                        onClick = { onIntent(SearchIntent.SelectTypeFilter(filter)) }
+                    )
+                }
+            }
+
+            // --- BODY: PRIORITY SPOTLIGHT OR STRICT RESULTS ---
+            if (query.isBlank() && selectedTypeFilter == SearchTypeFilter.ALL) {
+                if (items.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            DotField(itemCount = 0, cols = 7, rows = 5)
+                            Text(
+                                text = "Your memory repository is empty.",
+                                style = TangleTheme.typography.title,
+                                color = TangleTheme.colors.ink
+                            )
+                            Text(
+                                text = "Load our curated multi-space travel & expense dataset to explore instant on-device recall:",
+                                style = TangleTheme.typography.body,
+                                color = TangleTheme.colors.ink2,
+                                textAlign = TextAlign.Center
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(TangleTheme.colors.ink)
+                                    .clickable { onIntent(SearchIntent.LoadSampleData) }
+                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = TangleIcons.Plus,
+                                        contentDescription = null,
+                                        tint = TangleTheme.colors.onInk,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Load Sample Dataset (8 Items)",
+                                        style = TangleTheme.typography.label,
+                                        color = TangleTheme.colors.onInk
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // --- 🕒 SUGGESTED SEARCHES / QUICK SEARCHES ---
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Quick Searches",
+                                    style = TangleTheme.typography.title,
+                                    color = TangleTheme.colors.ink
+                                )
+                                listOf("boarding pass", "tax invoices", "passport scan", "electricity bill").forEach { suggestion ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onIntent(SearchIntent.UpdateQuery(suggestion)) }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = TangleIcons.Search,
+                                            contentDescription = null,
+                                            tint = TangleTheme.colors.ink3,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = suggestion,
+                                            style = TangleTheme.typography.body,
+                                            color = TangleTheme.colors.ink2
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // --- 🗂️ ACTIVE SPACES STRIP ---
+                        if (spaces.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Active Spaces",
+                                        style = TangleTheme.typography.title,
+                                        color = TangleTheme.colors.ink
+                                    )
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(spaces, key = { it.id.value }) { sp ->
+                                            val pigment = SpacePigment.forSpace(sp)
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(TangleTheme.colors.surface)
+                                                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(12.dp))
+                                                    .clickable { onSpaceClick(sp.id) }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(pigment.fill)
+                                                )
+                                                Text(
+                                                    text = sp.name,
+                                                    style = TangleTheme.typography.body,
+                                                    color = TangleTheme.colors.ink
+                                                )
+                                                Text(
+                                                    text = "${sp.itemCount}",
+                                                    style = TangleTheme.typography.caption,
+                                                    color = TangleTheme.colors.ink3
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // --- ⚡ PRIORITY SPOTLIGHT (Max 4 Actionable Items & Tickets) ---
+                        if (priorityItems.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "⚡ Priority Spotlight",
+                                            style = TangleTheme.typography.title,
+                                            color = TangleTheme.colors.ink
+                                        )
+                                        Text(
+                                            text = "${priorityItems.size} Actionable",
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.ink3
+                                        )
+                                    }
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        priorityItems.forEach { priorityItem ->
+                                            val item = priorityItem.item
+                                            val space = item.spaceId?.let { spacesById[it] }
+                                            val pigment = space?.let { SpacePigment.forSpace(it) }
+
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(TangleTheme.colors.surface)
+                                                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
+                                                    .clickable { onItemClick(item) }
+                                                    .padding(14.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(TangleTheme.colors.surfaceSunken)
+                                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = priorityItem.reasonLabel,
+                                                            style = TangleTheme.typography.caption,
+                                                            color = TangleTheme.colors.ink
+                                                        )
+                                                    }
+
+                                                    if (space != null && pigment != null) {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .clip(CircleShape)
+                                                                .clickable { onSpaceClick(space.id) }
+                                                                .background(pigment.fill.copy(alpha = 0.16f))
+                                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(6.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(pigment.fill)
+                                                            )
+                                                            Text(
+                                                                text = space.name,
+                                                                style = TangleTheme.typography.caption,
+                                                                color = TangleTheme.colors.ink
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    ItemContentThumbnail(
+                                                        item = item,
+                                                        height = 72.dp,
+                                                        cornerRadius = 10.dp,
+                                                        showOverlayBadges = false,
+                                                        modifier = Modifier.width(88.dp)
+                                                    )
+
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.displayTitle,
+                                                            style = TangleTheme.typography.title,
+                                                            color = TangleTheme.colors.ink,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = item.displayDescription,
+                                                            style = TangleTheme.typography.bodySmall,
+                                                            color = TangleTheme.colors.ink2,
+                                                            maxLines = 2,
+                                                            minLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+
+                                                if (priorityItem.primaryAction != null) {
+                                                    val action = priorityItem.primaryAction
+                                                    ShortcutTicket(
+                                                        action = action,
+                                                        onClick = { onIntent(SearchIntent.ExecuteShortcutAction(action)) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(140.dp))
+                        }
+                    }
+                }
+            } else if (filteredResults.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(TangleTheme.dimens.spacing.huge),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.search_no_results_title),
+                            style = TangleTheme.typography.headline,
+                            color = TangleTheme.colors.ink
+                        )
+                        Text(
+                            text = stringResource(Res.string.search_no_results_desc),
+                            style = TangleTheme.typography.body,
+                            color = TangleTheme.colors.ink2
+                        )
+                        TextButton(
+                            onClick = { onAskQuery(query) }
+                        ) {
+                            Text(
+                                text = if (query.isNotBlank()) "Ask AI Assistant about \"$query\" ➔" else "Ask AI Assistant instead ➔",
+                                style = TangleTheme.typography.label,
+                                color = TangleTheme.colors.ink
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "Results · ${filteredResults.size}",
+                            style = TangleTheme.typography.title,
+                            color = TangleTheme.colors.ink,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+
+                    items(
+                        items = filteredResults,
+                        key = { it.item.id.value },
+                        contentType = { it.item.contentType }
+                    ) { matchResult ->
+                        val item = matchResult.item
+                        val space = item.spaceId?.let { spacesById[it] }
+                        val pigment = space?.let { SpacePigment.forSpace(it) }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(TangleTheme.colors.surface)
+                                .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
+                                .clickable { onItemClick(item) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ItemContentThumbnail(
+                                item = item,
+                                height = 74.dp,
+                                cornerRadius = 10.dp,
+                                showOverlayBadges = false,
+                                modifier = Modifier.width(88.dp)
+                            )
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = item.displayTitle,
+                                        style = TangleTheme.typography.title,
+                                        color = TangleTheme.colors.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Spacer(modifier = Modifier.size(8.dp))
+
+                                    if (space != null && pigment != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable { onSpaceClick(space.id) }
+                                                .background(pigment.fill.copy(alpha = 0.16f))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(pigment.fill)
+                                            )
+                                            Text(
+                                                text = space.name,
+                                                style = TangleTheme.typography.caption,
+                                                color = TangleTheme.colors.ink,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Unsorted",
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.ink3
+                                        )
+                                    }
+                                }
+
+                                val descriptionText = matchResult.formatSnippet(query)
+
+                                Text(
+                                    text = descriptionText,
+                                    style = TangleTheme.typography.bodySmall,
+                                    color = TangleTheme.colors.ink2,
+                                    maxLines = 2,
+                                    minLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(140.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+fun SearchScreenPreview() {
+    val sampleSpaces = listOf(
+        Space(
+            id = SpaceId("sp-1"),
+            name = "Japan Trip",
+            createdAt = Instant.fromEpochMilliseconds(1700000000000L),
+            itemCount = 8,
+            isUserCreated = true
+        )
+    )
+    val sampleItems = listOf(
+        Item(
+            id = ItemId("item-1"),
+            contentType = ContentType.PDF,
+            rawStoragePath = "",
+            extractedText = "BOARDING PASS NH008 Tokyo Narita to SFO PNR: KC2027X",
+            extractionStatus = ExtractionStatus.SUCCESS,
+            capturedAt = Instant.fromEpochMilliseconds(1700000000000L),
+            spaceId = SpaceId("sp-1"),
+            clusterExplanation = null
+        ),
+        Item(
+            id = ItemId("item-2"),
+            contentType = ContentType.TEXT,
+            rawStoragePath = "",
+            extractedText = "Receipt ¥48,200 Akihabara Electronics tax-free",
+            extractionStatus = ExtractionStatus.SUCCESS,
+            capturedAt = Instant.fromEpochMilliseconds(1700000000000L),
+            spaceId = SpaceId("sp-1"),
+            clusterExplanation = null
+        )
+    )
+    val spacesById = sampleSpaces.associateBy { it.id }
+
+    TangleTheme(darkTheme = false) {
+        SearchScreen(
+            state = SearchState(
+                items = sampleItems,
+                spaces = sampleSpaces,
+                spacesById = spacesById,
+                priorityItems = emptyList(),
+                isLoading = false
+            ),
+            onIntent = {},
+            onItemClick = {},
+            onSpaceClick = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+fun SearchScreenDarkPreview() {
+    val sampleSpace = Space(
+        id = SpaceId("sp-1"),
+        name = "Tokyo Trip",
+        createdAt = Instant.fromEpochMilliseconds(1700000000000L),
+        itemCount = 4,
+        isUserCreated = true
+    )
+    val sampleItem = Item(
+        id = ItemId("item-1"),
+        contentType = ContentType.PDF,
+        rawStoragePath = "/storage/flight.pdf",
+        extractedText = "BOARDING PASS NH008 Tokyo Narita to SFO",
+        extractionStatus = ExtractionStatus.SUCCESS,
+        capturedAt = Instant.fromEpochMilliseconds(1700000000000L),
+        spaceId = sampleSpace.id,
+        clusterExplanation = null
+    )
+    TangleTheme(darkTheme = true) {
+        SearchScreen(
+            state = SearchState(
+                items = listOf(sampleItem),
+                spaces = listOf(sampleSpace),
+                spacesById = mapOf(sampleSpace.id to sampleSpace),
+                priorityItems = emptyList(),
+                isLoading = false
+            ),
+            onIntent = {},
+            onItemClick = {},
+            onSpaceClick = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+fun SearchScreenActiveQueryPreview() {
+    val sampleSpace = Space(
+        id = SpaceId("sp-1"),
+        name = "Tokyo Trip",
+        createdAt = Instant.fromEpochMilliseconds(1700000000000L),
+        itemCount = 4,
+        isUserCreated = true
+    )
+    val sampleItem = Item(
+        id = ItemId("item-1"),
+        contentType = ContentType.PDF,
+        rawStoragePath = "/storage/boarding_pass.pdf",
+        extractedText = "BOARDING PASS NH008 Tokyo Narita to SFO PNR: KC2027X",
+        extractionStatus = ExtractionStatus.SUCCESS,
+        capturedAt = Instant.fromEpochMilliseconds(1700000000000L),
+        spaceId = sampleSpace.id,
+        clusterExplanation = null
+    )
+    val matchResult = SearchMatchResult(
+        item = sampleItem,
+        score = 100,
+        matchedFieldLabel = "File",
+        matchedSnippet = "boarding_pass.pdf · NH008 Tokyo Narita"
+    )
+    TangleTheme(darkTheme = false) {
+        SearchScreen(
+            state = SearchState(
+                items = listOf(sampleItem),
+                spaces = listOf(sampleSpace),
+                spacesById = mapOf(sampleSpace.id to sampleSpace),
+                query = "Tokyo",
+                filteredResults = listOf(matchResult),
+                priorityItems = emptyList(),
+                isLoading = false
+            ),
+            onIntent = {},
+            onItemClick = {},
+            onSpaceClick = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+fun SearchScreenEmptyPreview() {
+    TangleTheme(darkTheme = false) {
+        SearchScreen(
+            state = SearchState(
+                items = emptyList(),
+                spaces = emptyList(),
+                spacesById = emptyMap(),
+                priorityItems = emptyList(),
+                isLoading = false
+            ),
+            onIntent = {},
+            onItemClick = {},
+            onSpaceClick = {},
+            onOpenSettings = {}
+        )
+    }
+}

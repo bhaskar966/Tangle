@@ -2,8 +2,10 @@ package com.bhaskar.tangle.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 
@@ -100,9 +102,14 @@ fun <T : Any> NavDisplay(
     entryProvider: (T) -> NavEntry<T>
 ) {
     val activeKey = backStack.lastOrNull() ?: return
+    val saveableStateHolder = rememberSaveableStateHolder()
     PlatformBackHandler(enabled = backStack.size > 1, onBack = onBack)
-    val entry = entryProvider(activeKey)
-    entry.content(activeKey)
+    saveableStateHolder.SaveableStateProvider(activeKey.toString()) {
+        key(activeKey) {
+            val entry = entryProvider(activeKey)
+            entry.content(activeKey)
+        }
+    }
 }
 
 @Composable
