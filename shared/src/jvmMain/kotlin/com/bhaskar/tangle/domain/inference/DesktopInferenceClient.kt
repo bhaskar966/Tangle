@@ -1,11 +1,19 @@
 package com.bhaskar.tangle.domain.inference
 
 import com.bhaskar.tangle.domain.model.AgentToolSpec
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.InputData
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ResponseCallback
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.SessionConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -16,7 +24,8 @@ import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 
 class DesktopInferenceClient(
-    private val modelsDir: File = File(System.getProperty("user.home"), ".tangle/models")
+    private val modelsDir: File = File(System.getProperty("user.home"), ".tangle/models"),
+    private val useConversationApi: Boolean = true
 ) : BaseOnDeviceInferenceClient() {
     private var engine: Engine? = null
     private val mutex = Mutex()
@@ -25,6 +34,15 @@ class DesktopInferenceClient(
         private set
     override var loadedModelPath: String? = null
         private set
+
+    init {
+        preferredBackend = loadSavedBackendPreference(modelsDir)
+    }
+
+    override suspend fun setPreferredBackend(backend: InferenceBackend) {
+        saveBackendPreference(modelsDir, backend)
+        super.setPreferredBackend(backend)
+    }
 
     private fun validFileNames(): List<String> {
         return modelsDir.listFiles()
@@ -56,72 +74,178 @@ class DesktopInferenceClient(
                 val (resolvedRole, fileName) = resolved
                 val targetFile = File(modelsDir, fileName)
 
-                val activeEngine = if (engine != null && loadedModelPath == targetFile.absolutePath) {
-                    engine!!
+                val currentEngine = engine
+                val activeEngine = if (currentEngine != null && loadedModelPath == targetFile.absolutePath) {
+                    currentEngine
                 } else {
                     evictUnlocked()
-                    Engine(EngineConfig(modelPath = targetFile.absolutePath)).also {
-                        it.initialize()
+                    createAndInitializeEngine(targetFile).also {
                         engine = it
                         loadedRole = resolvedRole
                         loadedModelPath = targetFile.absolutePath
                     }
                 }
 
-                val session = activeEngine.createSession(SessionConfig())
-                val responseText = try {
-                    val done = CompletableDeferred<String>()
-                    val sb = StringBuilder()
-                    var cancelRequested = false
-                    session.generateContentStream(
-                        listOf(InputData.Text(prompt)),
-                        object : ResponseCallback {
-                            override fun onNext(response: String) {
-                                val shouldCancel = synchronized(sb) {
-                                    sb.append(response)
-                                    val trimmed = sb.toString().trimStart()
-                                    if (!cancelRequested && shouldStopGeneration(trimmed)) {
-                                        cancelRequested = true
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                                if (shouldCancel) {
-                                    runCatching { session.cancelProcess() }
-                                }
-                            }
-
-                            override fun onDone() {
-                                val result = synchronized(sb) { sb.toString() }
-                                done.complete(result)
-                            }
-
-                            override fun onError(throwable: Throwable) {
-                                val partial = synchronized(sb) { sb.toString() }
-                                if (partial.isNotBlank()) {
-                                    done.complete(partial)
-                                } else {
-                                    done.completeExceptionally(throwable)
-                                }
-                            }
-                        }
-                    )
-                    withTimeoutOrNull(20_000L.milliseconds) {
-                        done.await()
-                    } ?: run {
-                        runCatching { session.cancelProcess() }
-                        synchronized(sb) { sb.toString() }
-                    }
-                } finally {
-                    runCatching { session.close() }
+                val safePrompt = sanitizeForNativeJsonUtf8(prompt)
+                val (responseText, wasTruncated) = if (useConversationApi) {
+                    runWithConversation(activeEngine, safePrompt)
+                } else {
+                    runWithSession(activeEngine, safePrompt)
                 }
 
-                InferenceResult.Success(responseText.trim(), null)
+                InferenceResult.Success(
+                    rawText = responseText.trim(),
+                    toolInvocation = null,
+                    truncated = wasTruncated
+                )
             } catch (e: Throwable) {
                 evictUnlocked()
                 InferenceResult.Error(e)
             }
+        }
+    }
+
+    private fun createAndInitializeEngine(targetFile: File): Engine {
+        val cacheDir = File(modelsDir, ".litert_cache").apply { mkdirs() }.absolutePath
+        if (preferredBackend == InferenceBackend.GPU) {
+            val gpuEngine = runCatching {
+                Engine(
+                    EngineConfig(
+                        modelPath = targetFile.absolutePath,
+                        backend = Backend.GPU(),
+                        cacheDir = cacheDir
+                    )
+                ).also { it.initialize() }
+            }.getOrNull()
+            if (gpuEngine != null) {
+                activeHardwareBackend = InferenceBackend.GPU
+                return gpuEngine
+            }
+        }
+
+        return Engine(
+            EngineConfig(
+                modelPath = targetFile.absolutePath,
+                backend = Backend.CPU(),
+                cacheDir = cacheDir
+            )
+        ).also {
+            it.initialize()
+            activeHardwareBackend = InferenceBackend.CPU
+        }
+    }
+
+    private suspend fun runWithSession(activeEngine: Engine, prompt: String): Pair<String, Boolean> {
+        val session = activeEngine.createSession(SessionConfig())
+        return streamWithStopGuard(
+            prompt = prompt,
+            start = { onChunk, onDone, onError ->
+                session.generateContentStream(
+                    listOf(InputData.Text(prompt)),
+                    object : ResponseCallback {
+                        override fun onNext(response: String) = onChunk(response)
+                        override fun onDone() = onDone()
+                        override fun onError(throwable: Throwable) = onError(throwable)
+                    }
+                )
+            },
+            cancel = { runCatching { session.cancelProcess() } },
+            close = { runCatching { session.close() } }
+        )
+    }
+
+    private suspend fun runWithConversation(activeEngine: Engine, prompt: String): Pair<String, Boolean> {
+        val sampler = if (isConversationalPrompt(prompt)) {
+            SamplerConfig(20, InferenceConstants.DEFAULT_TOP_P.toDouble(), InferenceConstants.DEFAULT_TEMPERATURE.toDouble(), 42)
+        } else {
+            SamplerConfig(1, 1.0, 0.0, 42)
+        }
+        val config = ConversationConfig(
+            samplerConfig = sampler,
+            maxOutputToken = maxOutputTokensForPrompt(prompt),
+            thinkingConfig = ThinkingConfig(false, 0)
+        )
+        val conversation = activeEngine.createConversation(config)
+        return streamWithStopGuard(
+            prompt = prompt,
+            start = { onChunk, onDone, onError ->
+                conversation.sendMessageAsync(
+                    Contents.of(prompt),
+                    object : MessageCallback {
+                        override fun onMessage(message: Message) {
+                            val chunk = message.contents.contents
+                                .filterIsInstance<Content.Text>()
+                                .joinToString("") { it.text }
+                            if (chunk.isNotEmpty()) onChunk(chunk)
+                        }
+                        override fun onDone() = onDone()
+                        override fun onError(throwable: Throwable) = onError(throwable)
+                    }
+                )
+            },
+            cancel = { runCatching { conversation.cancelProcess() } },
+            close = { runCatching { conversation.close() } }
+        )
+    }
+
+    private suspend fun streamWithStopGuard(
+        prompt: String,
+        start: (onChunk: (String) -> Unit, onDone: () -> Unit, onError: (Throwable) -> Unit) -> Unit,
+        cancel: () -> Unit,
+        close: () -> Unit
+    ): Pair<String, Boolean> {
+        val done = CompletableDeferred<String>()
+        val sb = StringBuilder()
+        var stopCollected = false
+        var hitHardLengthCap = false
+        return try {
+            start(
+                { chunk ->
+                    synchronized(sb) {
+                        if (!stopCollected) {
+                            sb.append(chunk)
+                            val trimmed = sb.toString().trimStart()
+                            if (shouldStopGeneration(trimmed, prompt)) {
+                                stopCollected = true
+                                if (trimmed.length >= 720) hitHardLengthCap = true
+                            }
+                        }
+                    }
+                },
+                {
+                    done.complete(synchronized(sb) { sb.toString() })
+                },
+                { throwable ->
+                    val partial = synchronized(sb) { sb.toString() }
+                    if (partial.isNotBlank()) {
+                        done.complete(partial)
+                    } else {
+                        done.completeExceptionally(throwable)
+                    }
+                }
+            )
+            val awaited = withTimeoutOrNull(25_000L.milliseconds) {
+                done.await()
+            }
+            if (awaited != null) {
+                awaited to hitHardLengthCap
+            } else {
+                cancel()
+                withTimeoutOrNull(1_500L.milliseconds) {
+                    runCatching { done.await() }
+                }
+                synchronized(sb) { sb.toString() } to true
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            cancel()
+            withContext(kotlinx.coroutines.NonCancellable) {
+                withTimeoutOrNull(1_500L.milliseconds) {
+                    runCatching { done.await() }
+                }
+            }
+            throw ce
+        } finally {
+            close()
         }
     }
 
@@ -136,30 +260,25 @@ class DesktopInferenceClient(
         engine = null
         loadedRole = null
         loadedModelPath = null
+        activeHardwareBackend = null
     }
 
-    internal fun shouldStopGeneration(trimmed: String): Boolean {
-        if (trimmed.length < 12) return false
-        if (
-            trimmed.contains("\n\n") ||
-            trimmed.contains("\nQuestion:") ||
-            trimmed.contains("\nUser:") ||
-            trimmed.contains("\nNotes:") ||
-            trimmed.contains("\nSpace Notes:") ||
-            trimmed.contains("\nRecent Chat:")
-        ) {
-            return true
+    private companion object {
+        const val BACKEND_PREF_FILE = ".litert_backend_pref"
+
+        fun loadSavedBackendPreference(modelsDir: File): InferenceBackend {
+            val text = runCatching {
+                val file = File(modelsDir, BACKEND_PREF_FILE)
+                if (file.isFile) file.readText().trim().uppercase() else ""
+            }.getOrDefault("")
+            return InferenceBackend.entries.firstOrNull { it.name == text } ?: InferenceBackend.GPU
         }
-        // Detect if the model starts repeating its opening phrase
-        if (trimmed.length >= 60) {
-            val prefix = trimmed.take(28)
-            if (trimmed.indexOf(prefix, startIndex = 28) != -1) {
-                return true
+
+        fun saveBackendPreference(modelsDir: File, backend: InferenceBackend) {
+            runCatching {
+                modelsDir.mkdirs()
+                File(modelsDir, BACKEND_PREF_FILE).writeText(backend.name)
             }
         }
-        if (trimmed.length >= 360 && (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?"))) {
-            return true
-        }
-        return trimmed.length >= 440
     }
 }

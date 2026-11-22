@@ -109,8 +109,6 @@ kotlin {
             implementation(libs.pdfbox.android)
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
-            implementation(libs.koog.litert)
-            implementation(libs.koog.agents)
             implementation(libs.litertlm.android)
         }
         jvmMain.dependencies {
@@ -160,6 +158,14 @@ tasks.matching { it.name.startsWith("cinteropLitertlm") }.configureEach {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+tasks.withType<Test>().configureEach {
+    System.getProperties().forEach { k, v ->
+        if (k.toString().startsWith("eval.")) {
+            systemProperty(k.toString(), v.toString())
+        }
+    }
 }
 
 dependencies {

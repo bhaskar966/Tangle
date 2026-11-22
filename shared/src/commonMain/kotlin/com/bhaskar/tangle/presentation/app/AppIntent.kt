@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.presentation.app
 
+import com.bhaskar.tangle.domain.inference.InferenceBackend
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.network.PeerNodeInfo
 import io.github.vinceglb.filekit.PlatformFile
@@ -12,6 +13,7 @@ sealed interface AppIntent {
     data object DismissModelSheet : AppIntent
     data class DownloadModel(val url: String, val fileName: String) : AppIntent
     data class DeleteModel(val fileName: String) : AppIntent
+    data class SelectInferenceBackend(val backend: InferenceBackend) : AppIntent
 
     data object OpenPeerMeshSheet : AppIntent
     data object DismissPeerMeshSheet : AppIntent

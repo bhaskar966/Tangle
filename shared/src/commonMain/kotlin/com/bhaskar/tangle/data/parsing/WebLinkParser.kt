@@ -78,7 +78,7 @@ object WebLinkParser {
     private val NON_CONTENT_SELECTOR =
         "script, style, svg, noscript, template, iframe, nav, footer, aside, form, button, select, option, canvas, dialog, menu"
     private val BLOCK_TEXT_SELECTOR =
-        "h1, h2, h3, h4, p, li, blockquote, pre, article, [itemprop=description], [itemprop=articleBody]"
+        "h1, h2, h3, h4, p, li, blockquote, pre, tr, dd, dt, div.comment, div.subreddit, article, [itemprop=description], [itemprop=articleBody]"
 
     private val GENERIC_SHELL_TITLES = setOf(
         "reddit",
@@ -577,6 +577,8 @@ object WebLinkParser {
             val bodyExtract = extractReadableBodyFromDom(doc, itempropDesc)
             val jsonLdBody = (jsonLdFields["articleBody"] ?: jsonLdFields["text"]).orEmpty().trim()
             val readableText = when {
+                bodyExtract.length >= 60 && jsonLdBody.isNotBlank() && !bodyExtract.contains(jsonLdBody.take(40)) ->
+                    "$bodyExtract\n\n$jsonLdBody"
                 bodyExtract.length >= 60 -> bodyExtract
                 jsonLdBody.isNotBlank() -> listOf(bodyExtract, jsonLdBody).filter { it.isNotBlank() }.joinToString("\n\n")
                 bodyExtract.isNotBlank() && bodyExtract.lowercase() !in GENERIC_SHELL_TITLES -> bodyExtract
@@ -646,14 +648,22 @@ object WebLinkParser {
         }
 
         // Generalized Readability container selection:
-        // Prefer <article>, <main>, [role=main], [itemprop=articleBody], or body when multiple sections exist
+        // Score semantic containers by non-link text volume + paragraph count so <main> wrapping
+        // both <article> and sibling <section class="comments"> wins over an isolated <article>.
         val semanticCandidates = listOfNotNull(
-            body.selectFirst("article"),
             body.selectFirst("main"),
             body.selectFirst("[role=main]"),
-            body.selectFirst("[itemprop=articleBody]")
-        )
-        val bestRoot = semanticCandidates.firstOrNull { it.text().trim().length >= 80 } ?: body
+            body.selectFirst("[itemprop=articleBody]"),
+            body.selectFirst("article")
+        ).distinct()
+        val bestRoot = semanticCandidates
+            .filter { it.text().trim().length >= 80 }
+            .maxByOrNull { candidate ->
+                val totalChars = candidate.text().trim().length
+                val linkChars = candidate.select("a").text().length
+                val blockCount = candidate.select("p, li, h2, h3, tr, div.comment").size
+                (totalChars - linkChars).coerceAtLeast(0) + (blockCount * 40)
+            } ?: body
 
         val lines = mutableListOf<String>()
         if (!itempropDescription.isNullOrBlank()) {
@@ -1017,15 +1027,17 @@ object WebLinkParser {
             ?.trim()
             ?.takeIf { it.isNotBlank() }
 
-        val headline = if (
+        val rawHeadline = if (
             page.siteName.isNotBlank() &&
             !page.title.contains(page.siteName, ignoreCase = true) &&
-            !page.siteName.equals(page.domain, ignoreCase = true)
+            !page.siteName.equals(page.domain, ignoreCase = true) &&
+            (page.title.length + page.siteName.length + 3) <= 78
         ) {
             "${page.title} — ${page.siteName}"
         } else {
             page.title
         }
+        val headline = shortenWebHeadline(rawHeadline)
 
         return buildString {
             append(headline)
@@ -1152,6 +1164,28 @@ object WebLinkParser {
             thumbnailUrl = thumbnailUrl,
             userNote = userNote
         )
+    }
+
+    internal fun shortenWebHeadline(raw: String, maxChars: Int = 78): String {
+        val trimmed = raw.trim()
+        if (trimmed.length <= maxChars) return trimmed
+        // Strip trailing " (r/subreddit)" or " — Site" first if present
+        if (trimmed.endsWith(")") && trimmed.contains(" (r/")) {
+            val withoutSub = trimmed.substringBeforeLast(" (r/").trim()
+            if (withoutSub.length in 4..maxChars) return withoutSub
+        }
+        if (trimmed.contains(" — ")) {
+            val withoutSite = trimmed.substringBeforeLast(" — ").trim()
+            if (withoutSite.length in 4..maxChars) return withoutSite
+        }
+        if (trimmed.contains(" - ")) {
+            val withoutSite = trimmed.substringBeforeLast(" - ").trim()
+            if (withoutSite.length in 12..maxChars) return withoutSite
+        }
+        val slice = trimmed.take(maxChars - 1)
+        val lastSpace = slice.lastIndexOf(' ')
+        val cut = if (lastSpace >= 24) slice.substring(0, lastSpace) else slice
+        return cut.trimEnd(',', ';', ':', '-', '—', ' ') + "…"
     }
 
     internal fun decodeHtmlEntities(input: String): String {

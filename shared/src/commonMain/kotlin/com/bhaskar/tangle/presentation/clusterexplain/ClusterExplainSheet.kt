@@ -30,6 +30,7 @@ import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.domain.model.ClusterExplanation
 import com.bhaskar.tangle.domain.model.DecisionMethod
 import com.bhaskar.tangle.domain.model.MatchedSignal
+import com.bhaskar.tangle.domain.model.visibleProvenanceSignals
 import com.bhaskar.tangle.presentation.components.DotMeter
 import com.bhaskar.tangle.presentation.components.DotPulse
 import com.bhaskar.tangle.presentation.components.WovenProvenanceCanvas
@@ -103,9 +104,10 @@ fun ClusterExplainContent(
                     color = TangleTheme.colors.ink2
                 )
             } else {
+                val visibleSignals = explanation.visibleProvenanceSignals()
                 // 1. Woven Provenance Bézier Thread Canvas
                 WovenProvenanceCanvas(
-                    signals = explanation.matchedSignals,
+                    signals = visibleSignals,
                     height = 110.dp
                 )
 
@@ -165,8 +167,8 @@ fun ClusterExplainContent(
                         color = TangleTheme.colors.ink3
                     )
 
-                    if (explanation.matchedSignals.isNotEmpty()) {
-                        explanation.matchedSignals.forEach { signal ->
+                    if (visibleSignals.isNotEmpty()) {
+                        visibleSignals.forEach { signal ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

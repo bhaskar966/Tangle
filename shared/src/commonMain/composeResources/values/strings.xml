@@ -34,9 +34,9 @@
     <string name="status_bar_evict_ram">Evict RAM</string>
     <string name="status_bar_peer_mesh">Peer Mesh</string>
     <string name="status_bar_ai_models">AI Models</string>
-    <string name="status_bar_ram_prefix">RAM: %s</string>
-    <string name="status_bar_mesh_prefix">Mesh: %s</string>
-    <string name="status_bar_host_prefix">Host:%d</string>
+    <string name="status_bar_ram_prefix">RAM: %1$s</string>
+    <string name="status_bar_mesh_prefix">Mesh: %1$s</string>
+    <string name="status_bar_host_prefix">Host:%1$d</string>
 
     <!-- Inbox Screen -->
     <string name="inbox_title">Inbox</string>
@@ -94,13 +94,13 @@
     <string name="spaces_rename_title">Rename Space</string>
     <string name="spaces_merge_title">Merge Space</string>
     <string name="spaces_merge_confirm_format">Merge %1$s into %2$s?</string>
-    <string name="spaces_merge_target_title">Merge \'%s\' into…</string>
+    <string name="spaces_merge_target_title">Merge \'%1$s\' into…</string>
     <string name="spaces_select_target_space">Select target Space to absorb items:</string>
     <string name="spaces_target_item_count_format">%1$s (%2$d items)</string>
     <string name="spaces_updated_recently">Updated recently</string>
-    <string name="spaces_hero_meta_format">Updated recently · %d items</string>
+    <string name="spaces_hero_meta_format">Updated recently · %1$d items</string>
     <string name="space_empty">Empty space</string>
-    <string name="space_items_count">%d items</string>
+    <string name="space_items_count">%1$d items</string>
 
     <!-- Space Detail Screen -->
     <string name="space_detail_actions_title">Smart Actions</string>
@@ -109,8 +109,8 @@
     <string name="space_detail_uncluster">Uncluster</string>
     <string name="space_detail_empty">No items in this Space yet</string>
     <string name="space_detail_scoped_chat">Scoped Chat</string>
-    <string name="space_detail_items_count_chip">▣ %d items</string>
-    <string name="space_detail_items_format">Items · %d</string>
+    <string name="space_detail_items_count_chip">▣ %1$d items</string>
+    <string name="space_detail_items_format">Items · %1$d</string>
     <string name="space_detail_updated_recently">📅 Updated recently</string>
     <string name="space_detail_item_deleted">Item removed</string>
     <string name="space_detail_action_copied">Copied to clipboard</string>
@@ -140,24 +140,24 @@
     <string name="semantic_match_badge">Semantic match</string>
 
     <!-- Chat Screen -->
-    <string name="chat_title_format">%s · on device</string>
+    <string name="chat_title_format">%1$s · on device</string>
     <string name="chat_placeholder">Ask a question about this space...</string>
     <string name="chat_input_placeholder">Ask about this space or weave connections…</string>
     <string name="chat_global_title">Tangle Ask</string>
     <string name="chat_send_desc">Send message</string>
-    <string name="chat_grounded_notes">Grounded in %d notes</string>
-    <string name="chat_grounded_in_notes_format">Grounded in %d notes</string>
-    <string name="chat_grounded_trace_format">Grounded in %s · on device</string>
-    <string name="chat_source_notes">Source Notes (%d)</string>
+    <string name="chat_grounded_notes">Grounded in %1$d notes</string>
+    <string name="chat_grounded_in_notes_format">Grounded in %1$d notes</string>
+    <string name="chat_grounded_trace_format">Grounded in %1$s · on device</string>
+    <string name="chat_source_notes">Source Notes (%1$d)</string>
     <string name="chat_copy_response">Copy response</string>
     <string name="chat_copied">Copied!</string>
     <string name="chat_system_ready">I am ready to answer questions based strictly on the items in this Space.</string>
     <string name="chat_model_loading">Loading on-device model...</string>
     <string name="chat_model_missing">Reasoning LLM is not downloaded. Please download it from AI Models settings.</string>
-    <string name="chat_ask_across_format">Ask across %s</string>
-    <string name="chat_ask_about_format">Ask about %s</string>
-    <string name="chat_ask_across_input_format">Ask across %s…</string>
-    <string name="chat_ask_about_input_format">Ask about %s…</string>
+    <string name="chat_ask_across_format">Ask across %1$s</string>
+    <string name="chat_ask_about_format">Ask about %1$s</string>
+    <string name="chat_ask_across_input_format">Ask across %1$s…</string>
+    <string name="chat_ask_about_input_format">Ask about %1$s…</string>
     <string name="chat_desc_global">Answers are synthesized across all spaces and notes saved on your device.</string>
     <string name="chat_desc_space">Answers are grounded exclusively in items woven into this Space.</string>
     <string name="chat_starter_flights">What flights or trips do I have planned?</string>
@@ -173,7 +173,7 @@
     <!-- Models Settings Sheet -->
     <string name="models_title">On-Device AI Models</string>
     <string name="models_subtitle">Runs privately on this device · 1 LLM in RAM at a time</string>
-    <string name="models_storage_path_format">Storage path: %s</string>
+    <string name="models_storage_path_format">Storage path: %1$s</string>
     <string name="model_reasoning_title">1. Reasoning LLM</string>
     <string name="model_reasoning_label">Reasoning Model URL</string>
     <string name="model_download_reasoning">Download Reasoning LLM</string>
@@ -187,12 +187,19 @@
     <string name="model_delete">Delete</string>
     <string name="model_status_downloaded">Downloaded</string>
     <string name="model_status_ready">Ready</string>
-    <string name="model_status_downloading">Downloading... %d%%</string>
+    <string name="model_status_downloading">Downloading... %1$d%%</string>
     <string name="model_status_not_downloaded">Not Downloaded</string>
     <string name="model_status_failed">Download Failed</string>
     <string name="model_custom_source">Custom source</string>
     <string name="model_hide_custom_source">Hide source URL</string>
     <string name="model_downloading_progress">Downloading…</string>
+    <string name="model_backend_title">Inference Backend</string>
+    <string name="model_backend_gpu_title">GPU (Accelerated)</string>
+    <string name="model_backend_gpu_desc">Hardware GPU (OpenCL / Metal / WebGPU) with automatic CPU fallback</string>
+    <string name="model_backend_cpu_title">CPU (Compatibility)</string>
+    <string name="model_backend_cpu_desc">Multi-core CPU (XNNPACK) for maximum cross-device stability</string>
+    <string name="model_backend_active_format">Active: %1$s</string>
+    <string name="model_backend_selected">Selected</string>
 
     <!-- Peer Mesh Sheet -->
     <string name="peer_mesh_title">Peer Mesh Network</string>
@@ -213,7 +220,7 @@
     <string name="peer_ip_placeholder">192.168.1.xxx:8080</string>
     <string name="peer_connect_action">Connect</string>
     <string name="peer_connect_button">Connect</string>
-    <string name="peer_discovered_header">Discovered Peers (%d)</string>
+    <string name="peer_discovered_header">Discovered Peers (%1$d)</string>
     <string name="peer_discovered_title">Discovered Peers</string>
     <string name="peer_no_peers">No peers found on local network yet.</string>
     <string name="peer_synced_with_format">Synced with %1$s (%2$s) · %3$s</string>
@@ -222,7 +229,7 @@
     <string name="peer_ai_no">No</string>
     <string name="peer_no_connected_title">No Peer Connected</string>
     <string name="peer_no_connected_desc">Turn on Peer Mesh on another device on this Wi-Fi to sync workspaces or offload AI inference.</string>
-    <string name="peer_server_running_format">Local server active on port %d</string>
+    <string name="peer_server_running_format">Local server active on port %1$d</string>
     <string name="peer_server_stopped">Local server stopped</string>
     <string name="peer_online_label">online</string>
     <string name="peer_sync_synced">Synced</string>
@@ -232,7 +239,7 @@
     <string name="peer_scanning_wifi">Scanning local Wi-Fi for nearby Tangle devices…</string>
     <string name="peer_auto_sync_active">Automatic background synchronization active on local Wi-Fi</string>
     <string name="peer_use_remote_ai_title">Use Peer\'s AI Models</string>
-    <string name="peer_use_remote_ai_desc">Route inference tasks to %s</string>
+    <string name="peer_use_remote_ai_desc">Route inference tasks to %1$s</string>
     <string name="peer_auto_sync_title">Auto-Sync Spaces &amp; Items</string>
     <string name="peer_auto_sync_desc">Bidirectionally sync Spaces, Items &amp; vectors over Wi-Fi</string>
     <string name="peer_syncing_with_peer">Syncing with peer…</string>
@@ -249,13 +256,13 @@
     <string name="btn_hide">Hide</string>
     <string name="btn_show">Show</string>
     <string name="peer_lan_endpoint_format">LAN Endpoint: %1$s:%2$d</string>
-    <string name="peer_server_port_title_format">Local Peer Server (Port %d)</string>
+    <string name="peer_server_port_title_format">Local Peer Server (Port %1$d)</string>
     <string name="peer_server_listening_format">Listening on http://%1$s:%2$d</string>
     <string name="peer_server_allow_desc">Allow nearby devices on Wi-Fi to connect &amp; sync</string>
     <string name="peer_share_ai_title">Share AI Models with Peers</string>
     <string name="peer_share_ai_desc">Let other devices offload LLM &amp; embedding tasks here</string>
     <string name="peer_manual_ip_title">Manual LAN IP Connect</string>
-    <string name="peer_manual_ip_label_format">Peer LAN IP (Port %d)</string>
+    <string name="peer_manual_ip_label_format">Peer LAN IP (Port %1$d)</string>
     <string name="peer_manual_ip_placeholder">e.g. 192.168.1.42 or 192.168.1.42:8463</string>
 
     <!-- Cluster Explain Sheet -->
@@ -288,7 +295,7 @@
     <!-- Media Preview Dialog -->
     <string name="preview_title">Fragment Preview</string>
     <string name="preview_loading">Loading fragment preview…</string>
-    <string name="preview_subtitle_format">%s · Read-Only</string>
+    <string name="preview_subtitle_format">%1$s · Read-Only</string>
     <string name="preview_extracted_text">Extracted Text</string>
     <string name="preview_extracted_text_label">Extracted Content</string>
     <string name="preview_metadata_label">Metadata &amp; Signals</string>

@@ -5,12 +5,20 @@ import com.bhaskar.tangle.domain.model.ClusterExplanation
 import com.bhaskar.tangle.domain.model.DecisionMethod
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.MatchedSignal
+import com.bhaskar.tangle.domain.model.SHORTCUT_ACTION_SIGNAL_LABEL
+import com.bhaskar.tangle.domain.model.SHORTCUT_SCANNED_SIGNAL_LABEL
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.hasScannedShortcutsForCurrentContent
+import com.bhaskar.tangle.domain.model.toCleanSpaceNamingView
+import com.bhaskar.tangle.domain.model.withPersistedShortcuts
+import com.bhaskar.tangle.domain.repository.HybridRetrievalDefaults
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.repository.VectorStoreRepository
 import com.bhaskar.tangle.domain.tools.AgentTool
+import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput
+import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsOutput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceOutput
 import com.bhaskar.tangle.domain.tools.SummarizeSpaceInput
@@ -23,26 +31,26 @@ import kotlin.uuid.Uuid
 
 /**
  * Clusters ingested memories into cohesive contextual Spaces using a 3-tier routing cascade:
- * 1. Fast-Path (cosine similarity >= 0.82): Deterministically joins an existing Space without invoking an LLM.
- * 2. Agent Escalation (similarity 0.60..0.82): Resolves borderline/ambiguous candidates via [SuggestSpaceTool].
- * 3. Synthesis (< 0.60): Derives a novel Space with title generation from extracted lexical signals.
- *
- * This tiered architecture minimises battery consumption and inference latency on mobile hardware.
+ * 1. Fast-Path (cosine similarity >= 0.78): Deterministically joins an existing Space without invoking an LLM.
+ * 2. Agent Escalation (similarity 0.58..0.78): Resolves borderline/ambiguous candidates via [SuggestSpaceTool].
+ * 3. Synthesis (< 0.58): Derives a novel Space with title generation from structured item views and signals.
  */
 class ClusterItemUseCase(
     private val vectorStore: VectorStoreRepository,
     private val itemRepo: ItemRepository,
     private val spaceRepo: SpaceRepository,
     private val suggestSpaceTool: AgentTool<SuggestSpaceInput, SuggestSpaceOutput>,
-    private val summarizeSpaceTool: AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>? = null
+    private val summarizeSpaceTool: AgentTool<SummarizeSpaceInput, SummarizeSpaceOutput>? = null,
+    private val suggestSpaceActionsTool: AgentTool<SuggestSpaceActionsInput, SuggestSpaceActionsOutput>? = null
 ) {
     suspend fun execute(item: Item, embedding: FloatArray) = withContext(Dispatchers.Default) {
         val isNeuralEmbedding = embedding.size > 128
-        val highSimilarityThreshold = if (isNeuralEmbedding) 0.80f else 0.75f
-        val minCandidateSimilarity = if (isNeuralEmbedding) 0.72f else 0.25f
+        val highSimilarityThreshold = if (isNeuralEmbedding) 0.78f else 0.75f
+        val minCandidateSimilarity = if (isNeuralEmbedding) 0.58f else 0.25f
 
         val rawCandidates = vectorStore.findSimilar(embedding, topK = 5, threshold = minCandidateSimilarity)
         val itemText = item.extractedText ?: ""
+        val cleanNamingView = item.toCleanSpaceNamingView()
         val rawSignals = extractSignalsFromText(itemText)
         val matchedSignals = rawSignals.map { sig ->
             val parts = sig.split(": ", limit = 2)
@@ -119,19 +127,19 @@ class ClusterItemUseCase(
 
         // 3. Ambiguous case -> Agent judgment over narrowed plausible candidates
         if (assignedSpaceId == null) {
+            val lowerItemText = itemText.lowercase()
             val candidateSpacesForAgent = validSpaces.filter { sp ->
                 val hasCandidateVector = candidates.any { it.spaceId == sp.id }
                 val existingItems = itemRepo.getBySpaceId(sp.id)
-                val nameWordsMatch = sp.name.lowercase()
-                    .split(Regex("[^a-z0-9]+"))
-                    .filter { it.length >= 4 }
-                    .any { word -> itemText.lowercase().contains(word) }
+                val nameWordsMatch = HybridRetrievalDefaults.tokenize(sp.name, minLen = 4)
+                    .any { word -> lowerItemText.contains(word) }
                 hasCandidateVector || (existingItems.isEmpty() && nameWordsMatch) || (!isNeuralEmbedding && existingItems.isEmpty())
             }
 
             if (candidateSpacesForAgent.isNotEmpty() || (allSpaces.isEmpty() && candidates.isNotEmpty())) {
                 val candidateNames = candidateSpacesForAgent.map { it.name }
-                val output = suggestSpaceTool.execute(SuggestSpaceInput(itemText, candidateNames))
+                val agentInputText = if (cleanNamingView.isNotBlank()) cleanNamingView else itemText.take(320)
+                val output = suggestSpaceTool.execute(SuggestSpaceInput(agentInputText, candidateNames))
 
                 if (output.suggestedName != null && output.suggestedName.lowercase() != "none") {
                     val matchedSpace = candidateSpacesForAgent.find { it.name.equals(output.suggestedName, ignoreCase = true) }
@@ -159,7 +167,8 @@ class ClusterItemUseCase(
 
         // 5. Create a new Space when no existing cluster fits
         if (assignedSpaceId == null) {
-            val summarized = summarizeSpaceTool?.execute(SummarizeSpaceInput(listOf(itemText.take(250))))
+            val namingInput = if (cleanNamingView.isNotBlank()) cleanNamingView else itemText.take(320)
+            val summarized = summarizeSpaceTool?.execute(SummarizeSpaceInput(listOf(namingInput)))
                 ?.description
                 ?.takeIf { it.isNotBlank() && isMeaningfulCategoryName(it) }
             val generatedName = summarized ?: deriveSpaceName(itemText, matchedSignals)
@@ -175,14 +184,35 @@ class ClusterItemUseCase(
             matchedSignals.add(0, MatchedSignal("Created Space", generatedName))
         }
 
-        val updatedItem = item.copy(
+        val existingShortcutSignals = if (item.hasScannedShortcutsForCurrentContent()) {
+            item.clusterExplanation?.matchedSignals.orEmpty().filter {
+                it.label == SHORTCUT_SCANNED_SIGNAL_LABEL || it.label == SHORTCUT_ACTION_SIGNAL_LABEL
+            }
+        } else {
+            emptyList()
+        }
+
+        var updatedItem = item.copy(
             spaceId = assignedSpaceId,
             clusterExplanation = ClusterExplanation(
-                matchedSignals = matchedSignals.distinctBy { "${it.label}:${it.detail}" },
+                matchedSignals = matchedSignals.distinctBy { "${it.label}:${it.detail}" } + existingShortcutSignals,
                 similarityScore = bestMatchedScore,
                 decisionMethod = decisionMethod ?: DecisionMethod.AGENT_JUDGMENT
             )
         )
+
+        if (!updatedItem.hasScannedShortcutsForCurrentContent() && suggestSpaceActionsTool != null && itemText.isNotBlank()) {
+            val spaceTitle = spaceRepo.getById(assignedSpaceId)?.name ?: "Space"
+            val itemActions = runCatching {
+                suggestSpaceActionsTool.execute(
+                    SuggestSpaceActionsInput(
+                        spaceName = spaceTitle,
+                        itemSnippets = listOf(itemText)
+                    )
+                ).actions
+            }.getOrDefault(emptyList())
+            updatedItem = updatedItem.withPersistedShortcuts(itemActions)
+        }
 
         itemRepo.update(updatedItem)
         vectorStore.storeEmbedding(item.id, embedding, assignedSpaceId)
@@ -242,7 +272,15 @@ class ClusterItemUseCase(
             }
             val vowels = letters.count { it in "aeiouy" }
             if (letters.length >= 5 && vowels == 0) return false
-            if (Regex("[^aeiouy]{5,}").containsMatchIn(letters)) return false
+            var consecutiveConsonants = 0
+            for (ch in letters) {
+                if (ch !in "aeiouy") {
+                    consecutiveConsonants++
+                    if (consecutiveConsonants >= 5) return false
+                } else {
+                    consecutiveConsonants = 0
+                }
+            }
         }
 
         return true
@@ -252,11 +290,24 @@ class ClusterItemUseCase(
         val entities = signals.filter { it.label == "Entity" }.map { it.detail }
         if (entities.size >= 2) return "${entities[0]} & ${entities[1]}".take(28)
         if (entities.size == 1) return entities[0].take(28)
-        val words = text.lineSequence().firstOrNull { it.isNotBlank() }
-            ?.split(Regex("\\s+"))
-            ?.filter { it.any { c -> c.isLetterOrDigit() } }
-            ?.take(3)
-            ?.joinToString(" ") { it.trim(',', '.', ':', ';', '#', '*', '"') }
-        return if (!words.isNullOrBlank()) words.take(28) else "New Space"
+        val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        val words = buildList {
+            val sb = StringBuilder()
+            for (ch in firstLine) {
+                if (ch.isWhitespace()) {
+                    if (sb.isNotEmpty()) {
+                        add(sb.toString())
+                        sb.setLength(0)
+                    }
+                } else {
+                    sb.append(ch)
+                }
+            }
+            if (sb.isNotEmpty()) add(sb.toString())
+        }
+            .filter { it.any { c -> c.isLetterOrDigit() } }
+            .take(3)
+            .joinToString(" ") { it.trim(',', '.', ':', ';', '#', '*', '"') }
+        return if (words.isNotBlank()) words.take(28) else "New Space"
     }
 }

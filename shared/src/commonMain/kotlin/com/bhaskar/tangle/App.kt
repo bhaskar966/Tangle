@@ -369,7 +369,12 @@ private fun AppGlobalOverlays(
             onDeleteEmbedding = {
                 appViewModel.handleIntent(AppIntent.DeleteModel(ModelStatus.DEFAULT_EMBEDDING_FILE))
             },
-            onDismiss = { appViewModel.handleIntent(AppIntent.DismissModelSheet) }
+            onDismiss = { appViewModel.handleIntent(AppIntent.DismissModelSheet) },
+            preferredBackend = appState.preferredBackend,
+            activeHardwareBackend = appState.activeHardwareBackend,
+            onSelectBackend = { backend ->
+                appViewModel.handleIntent(AppIntent.SelectInferenceBackend(backend))
+            }
         )
     }
 

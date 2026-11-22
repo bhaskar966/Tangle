@@ -2,6 +2,8 @@ package com.bhaskar.tangle.domain.model
 
 import com.bhaskar.tangle.data.parsing.StructuredWebItemContent
 import com.bhaskar.tangle.data.parsing.WebLinkParser
+import com.bhaskar.tangle.domain.tools.SpaceAction
+import com.bhaskar.tangle.domain.tools.SpaceActionType
 import kotlin.time.Instant
 
 data class Item(
@@ -42,7 +44,7 @@ private val UUID_FILE_REGEX = Regex(
     """^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(\.[a-zA-Z0-9]+)?$"""
 )
 private val GENERATED_FILE_PREFIX_REGEX = Regex(
-    """^(note|clip|clipboard|capture|shared|web_thumb|item)[_-]\d+.*$""",
+    """^(note|clip|clipboard|capture|shared|web_thumb|item|art|red|med|rcp|pdf|img|sht|not)[_-]\d+.*$""",
     RegexOption.IGNORE_CASE
 )
 private val CURRENCY_MATCH_REGEX = Regex("""[¥$€₹£]\s*[\d,]+(?:\.\d{1,2})?""")
@@ -165,7 +167,7 @@ private fun Item.computeDisplayTitle(
     isSheet: Boolean
 ): String {
     structuredWeb?.let { web ->
-        if (web.title.isNotBlank()) return web.title
+        if (web.title.isNotBlank()) return WebLinkParser.shortenWebHeadline(web.title, maxChars = 78)
     }
 
     val firstLine = extractedText
@@ -180,28 +182,28 @@ private fun Item.computeDisplayTitle(
         }
 
     if (isSheet && cleanFileName != null) {
-        return cleanFileName
+        return cleanFileName.take(76)
     }
 
     if (!firstLine.isNullOrBlank()) {
         // If first line is a pipe-delimited spreadsheet header, prefer file name or "Spreadsheet — <headers>"
         if (isSheet && firstLine.contains(" | ")) {
             val cols = firstLine.split('|').map { it.trim() }.filter { it.isNotBlank() }.take(3).joinToString(", ")
-            return cleanFileName ?: "Spreadsheet ($cols)"
+            return (cleanFileName ?: "Spreadsheet ($cols)").take(76)
         }
         // Extract concise title if first line is a long paragraph
         val colonIdx = firstLine.indexOf(':')
         val sentenceEndIdx = firstLine.indexOf(". ")
         return when {
-            firstLine.length <= 68 -> firstLine
-            colonIdx in 4..55 -> firstLine.substring(0, colonIdx).trim()
-            sentenceEndIdx in 6..65 -> firstLine.substring(0, sentenceEndIdx).trim()
-            else -> firstLine.take(64).trimEnd() + "…"
+            firstLine.length <= 76 -> firstLine
+            colonIdx in 8..58 -> firstLine.substring(0, colonIdx).trim()
+            sentenceEndIdx in 8..72 -> firstLine.substring(0, sentenceEndIdx).trim()
+            else -> WebLinkParser.shortenWebHeadline(firstLine, maxChars = 76)
         }
     }
 
     if (cleanFileName != null) {
-        return cleanFileName
+        return cleanFileName.take(76)
     }
 
     return when (contentType) {
@@ -269,7 +271,7 @@ private fun Item.computeDisplayDescription(
         return afterTitle
     }
 
-    val signalSummary = clusterExplanation?.matchedSignals
+    val signalSummary = clusterExplanation?.visibleProvenanceSignals()
         ?.takeIf { it.isNotEmpty() }
         ?.joinToString(" • ") { "${it.label}: ${it.detail}" }
 
@@ -397,3 +399,167 @@ val Item.spreadsheetPreviewCells: List<List<String>>
 
 val Item.documentPreviewLines: List<String>
     get() = presentation.documentPreviewLines
+
+/**
+ * Task-specific views that strip internal metadata (Thumbnail Path, Thumbnail URL, and duplicated
+ * [Site] Title headers) before feeding text to embeddings, space naming, or grounded chat.
+ */
+fun Item.toCleanBodyLines(): List<String> {
+    val web = structuredWebContent
+    if (web != null) {
+        return buildList {
+            if (!web.userNote.isNullOrBlank()) add("Note: ${web.userNote}")
+            if (web.summary.isNotBlank()) add("Summary: ${web.summary}")
+            for (line in web.originalContent.lineSequence()) {
+                val t = line.trim()
+                if (t.isNotBlank() &&
+                    !t.equals(web.title, ignoreCase = true) &&
+                    !t.equals(web.summary, ignoreCase = true)
+                ) {
+                    add(t)
+                }
+            }
+            if (web.sourceUrl.isNotBlank()) {
+                add("Source URL: ${web.sourceUrl}")
+            }
+        }
+    }
+    return extractedText
+        .orEmpty()
+        .lineSequence()
+        .map { it.trim() }
+        .filter { line ->
+            line.isNotBlank() &&
+                !line.startsWith("Thumbnail Path:", ignoreCase = true) &&
+                !line.startsWith("Thumbnail URL:", ignoreCase = true)
+        }
+        .toList()
+}
+
+fun Item.toCleanEmbeddingView(maxChars: Int = 1600): String {
+    val title = displayTitle
+    val body = toCleanBodyLines()
+        .filterNot { it.startsWith("Source URL:", ignoreCase = true) }
+        .joinToString("\n")
+    return buildString {
+        if (title.isNotBlank()) {
+            append(title)
+            append("\n")
+        }
+        append(body)
+    }.trim().take(maxChars)
+}
+
+fun Item.toCleanSpaceNamingView(maxChars: Int = 360): String {
+    val title = displayTitle
+    val desc = displayDescription
+    val bodySnippet = toCleanBodyLines()
+        .filter {
+            !it.equals(title, ignoreCase = true) &&
+                !it.startsWith("Source URL:", ignoreCase = true)
+        }
+        .take(4)
+        .joinToString(" ")
+    return buildString {
+        append("Title: ").append(title)
+        if (desc.isNotBlank() && !desc.equals(title, ignoreCase = true)) {
+            append("\nSummary: ").append(desc.take(180))
+        }
+        if (bodySnippet.isNotBlank() && !bodySnippet.startsWith("Summary:", ignoreCase = true)) {
+            append("\nDetails: ").append(bodySnippet.take(160))
+        }
+    }.trim().take(maxChars)
+}
+
+internal const val SHORTCUT_SCANNED_SIGNAL_LABEL = "_shortcut_scanned"
+internal const val SHORTCUT_ACTION_SIGNAL_LABEL = "_shortcut_action"
+
+/**
+ * Deterministic fingerprint of an item's content so we know if an item was already scanned
+ * for shortcuts and whether its content has changed since the last scan.
+ */
+fun Item.contentFingerprint(): String {
+    val text = extractedText.orEmpty().trim()
+    return "${text.length}:${text.hashCode().toUInt().toString(16)}"
+}
+
+/**
+ * Returns true if this item has already been scanned for shortcuts at its current [contentFingerprint].
+ */
+fun Item.hasScannedShortcutsForCurrentContent(): Boolean {
+    val currentFp = contentFingerprint()
+    return clusterExplanation?.matchedSignals?.any {
+        it.label == SHORTCUT_SCANNED_SIGNAL_LABEL && it.detail == currentFp
+    } == true
+}
+
+/**
+ * Reads the persisted item-level shortcuts from [ClusterExplanation.matchedSignals].
+ */
+fun Item.persistedShortcuts(): List<SpaceAction> {
+    val signals = clusterExplanation?.matchedSignals ?: return emptyList()
+    return signals.mapNotNull { sig ->
+        if (sig.label != SHORTCUT_ACTION_SIGNAL_LABEL) return@mapNotNull null
+        decodePersistedShortcutSignal(sig.detail)
+    }
+}
+
+/**
+ * Returns a copy of this [Item] with its scanned shortcuts persisted inside [clusterExplanation],
+ * tagged with [contentFingerprint] so it will never be re-scanned unless [extractedText] changes.
+ */
+fun Item.withPersistedShortcuts(actions: List<SpaceAction>): Item {
+    val existingExplanation = clusterExplanation ?: ClusterExplanation(
+        matchedSignals = emptyList(),
+        similarityScore = null,
+        decisionMethod = DecisionMethod.AGENT_JUDGMENT
+    )
+    val visibleSignals = existingExplanation.matchedSignals.filterNot {
+        it.label == SHORTCUT_SCANNED_SIGNAL_LABEL || it.label == SHORTCUT_ACTION_SIGNAL_LABEL
+    }
+    val shortcutSignals = buildList {
+        add(MatchedSignal(SHORTCUT_SCANNED_SIGNAL_LABEL, contentFingerprint()))
+        for (action in actions.take(3)) {
+            add(MatchedSignal(SHORTCUT_ACTION_SIGNAL_LABEL, encodePersistedShortcutSignal(action)))
+        }
+    }
+    return copy(
+        clusterExplanation = existingExplanation.copy(
+            matchedSignals = visibleSignals + shortcutSignals
+        )
+    )
+}
+
+/**
+ * Visible provenance signals for the Cluster Explainability UI (excludes internal shortcut metadata).
+ */
+fun ClusterExplanation.visibleProvenanceSignals(): List<MatchedSignal> {
+    return matchedSignals.filterNot {
+        it.label == SHORTCUT_SCANNED_SIGNAL_LABEL || it.label == SHORTCUT_ACTION_SIGNAL_LABEL
+    }
+}
+
+private fun encodePersistedShortcutSignal(action: SpaceAction): String {
+    val safeLabel = action.label.replace("\n", " ").replace(";;", ";").replace("\t", " ").trim()
+    val safePayload = action.payload.replace("\n", " ").replace(";;", ";").replace("\t", " ").trim()
+    val safeReasoning = action.reasoning.replace("\n", " ").replace(";;", ";").replace("\t", " ").trim()
+    return "${action.actionType.name}\t$safeLabel\t$safePayload\t$safeReasoning"
+}
+
+private fun decodePersistedShortcutSignal(encoded: String): SpaceAction? {
+    val parts = encoded.split('\t')
+    if (parts.size < 3) return null
+    val type = SpaceActionType.entries.firstOrNull { it.name == parts[0].trim() } ?: return null
+    val label = parts[1].trim().takeIf { it.isNotBlank() } ?: return null
+    val payload = parts[2].trim().takeIf { it.isNotBlank() } ?: return null
+    val reasoning = parts.getOrNull(3)?.trim().takeUnless { it.isNullOrBlank() }
+        ?: "Persisted item shortcut"
+    return SpaceAction(
+        label = label,
+        actionType = type,
+        payload = payload,
+        reasoning = reasoning
+    )
+}
+
+

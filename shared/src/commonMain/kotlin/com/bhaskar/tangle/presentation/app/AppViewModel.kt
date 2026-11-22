@@ -46,6 +46,8 @@ class AppViewModel(
     private val _state = MutableStateFlow(
         AppState(
             modelStatus = modelDownloader.status.value,
+            preferredBackend = compositeClient.preferredBackend,
+            activeHardwareBackend = compositeClient.activeHardwareBackend,
             peerState = peerController.state.value,
             clusteringProgress = processItemUseCase.clusteringProgress.value
         )
@@ -79,6 +81,16 @@ class AppViewModel(
                     _state.update { it.copy(clusteringProgress = progress) }
                 }
             }
+            launch {
+                compositeClient.telemetry.collect {
+                    _state.update { state ->
+                        state.copy(
+                            preferredBackend = compositeClient.preferredBackend,
+                            activeHardwareBackend = compositeClient.activeHardwareBackend
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -91,7 +103,13 @@ class AppViewModel(
                 viewModelScope.launch(Dispatchers.IO) {
                     modelDownloader.refreshStatus()
                 }
-                _state.update { it.copy(showModelSheet = true) }
+                _state.update {
+                    it.copy(
+                        showModelSheet = true,
+                        preferredBackend = compositeClient.preferredBackend,
+                        activeHardwareBackend = compositeClient.activeHardwareBackend
+                    )
+                }
             }
             AppIntent.DismissModelSheet -> _state.update { it.copy(showModelSheet = false) }
             is AppIntent.DownloadModel -> {
@@ -102,6 +120,19 @@ class AppViewModel(
             is AppIntent.DeleteModel -> {
                 viewModelScope.launch(Dispatchers.IO) {
                     modelDownloader.deleteModel(intent.fileName)
+                }
+            }
+            is AppIntent.SelectInferenceBackend -> {
+                _state.update { it.copy(preferredBackend = intent.backend) }
+                viewModelScope.launch(Dispatchers.IO) {
+                    compositeClient.setPreferredBackend(intent.backend)
+                    _state.update {
+                        it.copy(
+                            preferredBackend = compositeClient.preferredBackend,
+                            activeHardwareBackend = compositeClient.activeHardwareBackend
+                        )
+                    }
+                    showToast("Inference backend switched to ${intent.backend.title}")
                 }
             }
 

@@ -14,19 +14,20 @@ class PdfExtractor : ContentExtractor {
         if (contentType != ContentType.PDF) {
             return@withContext ExtractedContent(null, emptyList(), null)
         }
-        
-        var text: String? = null
-        try {
+
+        val text: String? = try {
             TangleApplication.appContext?.let { PDFBoxResourceLoader.init(it) }
-            val document = PDDocument.load(File(rawPath))
-            val stripper = PDFTextStripper()
-            val extracted = stripper.getText(document)
-            if (extracted.isNotBlank()) {
-                text = extracted
+            PDDocument.load(File(rawPath)).use { document ->
+                val stripper = PDFTextStripper().apply {
+                    sortByPosition = true
+                }
+                stripper.getText(document)
+                    ?.let { normalizeExtractedDocumentText(it) }
+                    ?.takeIf { it.isNotBlank() }
             }
-            document.close()
         } catch (e: Exception) {
             e.printStackTrace()
+            null
         }
         val signals = if (!text.isNullOrBlank()) extractSignalsFromText(text) else emptyList()
         ExtractedContent(text, signals, null)

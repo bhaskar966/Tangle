@@ -4,6 +4,7 @@ import com.bhaskar.tangle.data.parsing.ContentExtractorFactory
 import com.bhaskar.tangle.data.parsing.ParsedWebPage
 import com.bhaskar.tangle.data.parsing.WebLinkExtractor
 import com.bhaskar.tangle.data.parsing.WebLinkParser
+import com.bhaskar.tangle.domain.inference.EmbeddingTask
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.OnDeviceInferenceClient
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
@@ -12,6 +13,7 @@ import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
+import com.bhaskar.tangle.domain.model.toCleanEmbeddingView
 import com.bhaskar.tangle.domain.network.PeerNetworkController
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import kotlinx.coroutines.Dispatchers
@@ -214,10 +216,11 @@ class ProcessItemUseCase(
                 itemRepo.update(itemWithText)
 
                 try {
+                    val embeddingInput = itemWithText.toCleanEmbeddingView()
                     val embedding = try {
-                        vectorEmbeddingClient.getEmbedding(text)
+                        vectorEmbeddingClient.getEmbedding(embeddingInput, EmbeddingTask.DOCUMENT)
                     } catch (_: Throwable) {
-                        withContext(Dispatchers.Default) { computeFallbackEmbedding(text) }
+                        withContext(Dispatchers.Default) { computeFallbackEmbedding(embeddingInput) }
                     }
                     clusterItemUseCase.execute(itemWithText, embedding)
                     peerNetworkController?.triggerAutoSyncIfEnabled()
@@ -257,10 +260,11 @@ class ProcessItemUseCase(
                     extractionStatus = ExtractionStatus.SUCCESS
                 )
                 itemRepo.update(updated)
+                val embeddingInput = updated.toCleanEmbeddingView()
                 val embedding = try {
-                    vectorEmbeddingClient.getEmbedding(enrichedText)
+                    vectorEmbeddingClient.getEmbedding(embeddingInput, EmbeddingTask.DOCUMENT)
                 } catch (_: Throwable) {
-                    withContext(Dispatchers.Default) { computeFallbackEmbedding(enrichedText) }
+                    withContext(Dispatchers.Default) { computeFallbackEmbedding(embeddingInput) }
                 }
                 clusterItemUseCase.execute(updated, embedding)
                 peerNetworkController?.triggerAutoSyncIfEnabled()
@@ -288,11 +292,21 @@ internal suspend fun synthesizeWebTitleAndSummary(
     page: ParsedWebPage
 ): Pair<String, String>? {
     if (!inferenceClient.isAvailable) return null
-    val cleanBody = page.readableText.trim().take(1800)
+    val cleanBody = page.readableText.trim().take(2000)
     if (cleanBody.length < 30 && page.description.isNullOrBlank()) return null
 
     val prompt = """
-        You are summarizing a saved web page after all HTML, JS, and CSS have been removed.
+        You are summarizing a saved web page or discussion thread after HTML, JS, and CSS have been removed.
+        Rules:
+        - TITLE: Write a clear, specific 4 to 9 word headline (maximum 70 characters). If the original Page Title is already concise and clear (<= 70 characters), keep it; if it is a long conversational forum question or > 70 characters, condense it into a tight headline preserving the key subject and technical terms.
+        - SUMMARY: Write 1 to 2 factual sentences (maximum 45 words) covering the core takeaway and preserving exact numbers, percentages, parameters, names, and recommended solutions from the content.
+
+        Example:
+        Page Title: Struggling with sour shots on washed Ethiopian light roast (18g in, 36g out in 26s) (r/espresso)
+        Cleaned Page Content: Pulling washed Yirgacheffe at 93C (18g to 36g in 26s) tastes sour. Top Comment: Raise brew temp to 95C and extend ratio to 1:2.5 (45g yield in 30-32s).
+        TITLE: Dialing In Washed Ethiopian Light Roast Espresso
+        SUMMARY: To fix sour shots on an 18g washed Ethiopian light roast at 93C, raise brew temperature to 95C and pull a longer 1:2.5 ratio (45g yield in 30-32s).
+
         URL: ${page.url}
         Site: ${page.siteName}
         Page Title: ${page.title}
@@ -301,8 +315,8 @@ internal suspend fun synthesizeWebTitleAndSummary(
         $cleanBody
 
         Respond in EXACTLY two lines:
-        TITLE: <a clear, human-readable title for this page or post (keep the original title if it is already clear)>
-        SUMMARY: <a concise 2-sentence summary explaining what this page/post is about>
+        TITLE: <concise headline under 70 characters>
+        SUMMARY: <1 to 2 factual sentences under 45 words with key facts and numbers>
     """.trimIndent()
 
     val result = runCatching {
@@ -325,11 +339,12 @@ internal suspend fun synthesizeWebTitleAndSummary(
         }
     }
 
-    val finalTitle = parsedTitle?.takeIf {
+    val rawCandidateTitle = parsedTitle?.takeIf {
         it.length >= 4 &&
             !it.equals("none", ignoreCase = true) &&
             !it.startsWith("<")
     } ?: page.title
+    val finalTitle = WebLinkParser.shortenWebHeadline(rawCandidateTitle, maxChars = 76)
 
     val finalSummary = parsedSummary?.takeIf {
         it.length >= 15 &&

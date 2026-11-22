@@ -198,7 +198,7 @@ class AgentToolsValidationTest {
             )
         )
 
-        assertEquals(ModelRole.ACTION, client.lastRole)
+        assertEquals(ModelRole.REASONING, client.lastRole)
         assertEquals(3, out.actions.size)
         assertEquals(SpaceActionType.COPY_VALUE, out.actions[0].actionType)
         assertEquals("Copy Flight NH105", out.actions[0].label)
@@ -226,7 +226,7 @@ class AgentToolsValidationTest {
             )
         )
 
-        assertEquals(ModelRole.ACTION, client.lastRole)
+        assertEquals(ModelRole.REASONING, client.lastRole)
         assertTrue(out.actions.isNotEmpty())
         val types = out.actions.map { it.actionType }.toSet()
         assertTrue(SpaceActionType.SUM_EXPENSES in types)

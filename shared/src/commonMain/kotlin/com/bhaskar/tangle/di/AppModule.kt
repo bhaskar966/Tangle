@@ -157,7 +157,8 @@ val appModule = module {
             itemRepo = get(),
             spaceRepo = get(),
             suggestSpaceTool = get(named("suggestSpace")),
-            summarizeSpaceTool = get(named("summarizeSpace"))
+            summarizeSpaceTool = get(named("summarizeSpace")),
+            suggestSpaceActionsTool = get(named("SuggestSpaceActionsTool"))
         )
     }
     factory {

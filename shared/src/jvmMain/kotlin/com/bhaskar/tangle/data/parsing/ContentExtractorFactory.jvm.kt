@@ -12,7 +12,12 @@ class JvmPdfExtractor : ContentExtractor {
         if (contentType != ContentType.PDF) return@withContext ExtractedContent(null, emptyList(), null)
         val text = try {
             Loader.loadPDF(File(rawPath)).use { document ->
-                PDFTextStripper().getText(document).trim().takeIf { it.isNotBlank() }
+                val stripper = PDFTextStripper().apply {
+                    sortByPosition = true
+                }
+                stripper.getText(document)
+                    ?.let { normalizeExtractedDocumentText(it) }
+                    ?.takeIf { it.isNotBlank() }
             }
         } catch (e: Exception) {
             e.printStackTrace()

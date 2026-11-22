@@ -54,18 +54,23 @@ class IosVectorEmbeddingClient : VectorEmbeddingClient {
         return "$dir/$fileName"
     }
 
-    override suspend fun getEmbedding(text: String): FloatArray = withContext(Dispatchers.Default) {
+    override suspend fun getEmbedding(text: String): FloatArray =
+        getEmbedding(text, EmbeddingTask.DOCUMENT)
+
+    override suspend fun getEmbedding(text: String, task: EmbeddingTask): FloatArray = withContext(Dispatchers.Default) {
+        val formattedText = formatForEmbeddingGemma2(text, task)
         mutex.withLock {
             val modelPath = resolveEmbeddingModelPath()
             if (modelPath == null) {
                 engine?.let { litert_lm_embedding_engine_delete(it) }
                 engine = null
                 activeModelPath = null
-                return@withLock computeFallbackEmbedding(text)
+                return@withLock computeFallbackEmbedding(formattedText)
             }
             try {
-                val activeEngine = if (engine != null && activeModelPath == modelPath) {
-                    engine!!
+                val currentEngine = engine
+                val activeEngine = if (currentEngine != null && activeModelPath == modelPath) {
+                    currentEngine
                 } else {
                     engine?.let { litert_lm_embedding_engine_delete(it) }
                     engine = null
@@ -76,15 +81,15 @@ class IosVectorEmbeddingClient : VectorEmbeddingClient {
                     // (`-[MTLDebugDevice newResidencySetWithDescriptor:error:]`) or competes with the LLM engine.
                     val created = createEmbeddingEngine(modelPath, cacheDir, "cpu")
                         ?: (if (!isIosSimulator()) createEmbeddingEngine(modelPath, cacheDir, "gpu") else null)
-                        ?: return@withLock computeFallbackEmbedding(text)
+                        ?: return@withLock computeFallbackEmbedding(formattedText)
                     engine = created
                     activeModelPath = modelPath
                     created
                 }
 
-                val utf8Bytes = text.encodeToByteArray()
+                val utf8Bytes = formattedText.encodeToByteArray()
                 if (utf8Bytes.isEmpty()) {
-                    return@withLock computeFallbackEmbedding(text)
+                    return@withLock computeFallbackEmbedding(formattedText)
                 }
 
                 val computed = memScoped {
@@ -134,12 +139,12 @@ class IosVectorEmbeddingClient : VectorEmbeddingClient {
                         litert_lm_input_data_delete(inputData)
                     }
                 }
-                if (computed != null && computed.isNotEmpty()) computed else computeFallbackEmbedding(text)
+                if (computed != null && computed.isNotEmpty()) normalizeVectorL2(computed) else computeFallbackEmbedding(formattedText)
             } catch (_: Throwable) {
                 engine?.let { litert_lm_embedding_engine_delete(it) }
                 engine = null
                 activeModelPath = null
-                computeFallbackEmbedding(text)
+                computeFallbackEmbedding(formattedText)
             }
         }
     }

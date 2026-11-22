@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.domain.inference.InferenceBackend
 import com.bhaskar.tangle.domain.inference.ModelDownloadState
 import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.network.PeerNetworkController
@@ -68,6 +69,9 @@ fun ModelSettingsSheet(
     onDownloadEmbedding: (String) -> Unit,
     onDeleteEmbedding: () -> Unit,
     onDismiss: () -> Unit,
+    preferredBackend: InferenceBackend = InferenceBackend.GPU,
+    activeHardwareBackend: InferenceBackend? = null,
+    onSelectBackend: (InferenceBackend) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ModalBottomSheet(
@@ -87,7 +91,10 @@ fun ModelSettingsSheet(
             onDeleteAction = onDeleteAction,
             onDownloadEmbedding = onDownloadEmbedding,
             onDeleteEmbedding = onDeleteEmbedding,
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            preferredBackend = preferredBackend,
+            activeHardwareBackend = activeHardwareBackend,
+            onSelectBackend = onSelectBackend
         )
     }
 }
@@ -102,6 +109,9 @@ fun ModelSettingsSheetContent(
     onDownloadEmbedding: (String) -> Unit,
     onDeleteEmbedding: () -> Unit,
     onDismiss: () -> Unit,
+    preferredBackend: InferenceBackend = InferenceBackend.GPU,
+    activeHardwareBackend: InferenceBackend? = null,
+    onSelectBackend: (InferenceBackend) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var reasoningUrl by remember { mutableStateOf(ModelStatus.DEFAULT_LLM_URL) }
@@ -171,6 +181,12 @@ fun ModelSettingsSheetContent(
                     )
                 }
             }
+
+            InferenceBackendSelectorCard(
+                preferredBackend = preferredBackend,
+                activeHardwareBackend = activeHardwareBackend,
+                onSelectBackend = onSelectBackend
+            )
 
             ModelRoleCard(
                 title = stringResource(Res.string.model_reasoning_title),
@@ -720,6 +736,104 @@ fun PeerMeshSheetContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InferenceBackendSelectorCard(
+    preferredBackend: InferenceBackend,
+    activeHardwareBackend: InferenceBackend?,
+    onSelectBackend: (InferenceBackend) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+            .background(TangleTheme.colors.surfaceSunken)
+            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
+            .padding(TangleTheme.dimens.spacing.lg)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(Res.string.model_backend_title),
+                    style = TangleTheme.typography.title,
+                    color = TangleTheme.colors.ink
+                )
+                val badgeLabel = if (activeHardwareBackend != null) {
+                    stringResource(Res.string.model_backend_active_format, activeHardwareBackend.shortLabel)
+                } else {
+                    preferredBackend.shortLabel
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(TangleTheme.colors.surface)
+                        .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = TangleTheme.typography.caption,
+                        color = if (activeHardwareBackend != null) TangleTheme.colors.success else TangleTheme.colors.ink2
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+            ) {
+                InferenceBackend.entries.forEach { backend ->
+                    val isSelected = preferredBackend == backend
+                    val buttonLabel = when (backend) {
+                        InferenceBackend.GPU -> stringResource(Res.string.model_backend_gpu_title)
+                        InferenceBackend.CPU -> stringResource(Res.string.model_backend_cpu_title)
+                    }
+                    if (isSelected) {
+                        Button(
+                            onClick = { onSelectBackend(backend) },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = buttonLabel,
+                                style = TangleTheme.typography.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSelectBackend(backend) },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = buttonLabel,
+                                style = TangleTheme.typography.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            val selectedDesc = when (preferredBackend) {
+                InferenceBackend.GPU -> stringResource(Res.string.model_backend_gpu_desc)
+                InferenceBackend.CPU -> stringResource(Res.string.model_backend_cpu_desc)
+            }
+            Text(
+                text = selectedDesc,
+                style = TangleTheme.typography.caption,
+                color = TangleTheme.colors.ink2
+            )
         }
     }
 }

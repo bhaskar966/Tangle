@@ -2,13 +2,19 @@ package com.bhaskar.tangle.presentation.spaces
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.contentFingerprint
+import com.bhaskar.tangle.domain.model.hasScannedShortcutsForCurrentContent
+import com.bhaskar.tangle.domain.model.persistedShortcuts
+import com.bhaskar.tangle.domain.model.withPersistedShortcuts
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.SpaceAction
+import com.bhaskar.tangle.domain.tools.SpaceActionType
 import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsOutput
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
@@ -86,53 +92,110 @@ class SpaceDetailViewModel(
 
     private fun maybeRefreshActions() {
         val current = _state.value
-        val snippets = current.items.mapNotNull { it.extractedText?.takeIf { text -> text.isNotBlank() } }
-        val signature = "${current.space?.name.orEmpty()}|${snippets.joinToString("#") { it.take(64) }}"
+        val items = current.items.filter { !it.extractedText.isNullOrBlank() }
+        val signature = items.joinToString("#") { "${it.id.value}:${it.contentFingerprint()}:${it.hasScannedShortcutsForCurrentContent()}" }
         if (signature == lastActionsSignature) return
         refreshActions(force = false, signatureOverride = signature)
     }
 
     private fun refreshActions(force: Boolean, signatureOverride: String? = null) {
-        val tool = suggestSpaceActionsTool ?: return
         val current = _state.value
-        val snippets = current.items.mapNotNull { it.extractedText?.takeIf { text -> text.isNotBlank() } }
-        if (snippets.isEmpty()) {
+        val itemsWithText = current.items.filter { !it.extractedText.isNullOrBlank() }
+        if (itemsWithText.isEmpty()) {
             lastActionsSignature = ""
             _state.update { it.copy(suggestedActions = emptyList(), isActionsLoading = false) }
             return
         }
-        val signature = signatureOverride ?: "${current.space?.name.orEmpty()}|${snippets.joinToString("#") { it.take(64) }}"
+
+        val signature = signatureOverride
+            ?: itemsWithText.joinToString("#") { "${it.id.value}:${it.contentFingerprint()}:${it.hasScannedShortcutsForCurrentContent()}" }
         if (!force && signature == lastActionsSignature) return
         lastActionsSignature = signature
 
-        if (!force) {
-            actionsCacheState.value[signature]?.let { cachedActions ->
-                _state.update { it.copy(suggestedActions = cachedActions, isActionsLoading = false) }
-                return
+        // Immediately show already-persisted shortcuts from items currently in this Space
+        val existingShortcuts = mergeSpaceItemShortcuts(itemsWithText)
+        val unscannedItems = if (force) {
+            itemsWithText
+        } else {
+            itemsWithText.filterNot { it.hasScannedShortcutsForCurrentContent() }
+        }
+
+        val tool = suggestSpaceActionsTool
+        if (unscannedItems.isEmpty() || tool == null) {
+            _state.update {
+                it.copy(
+                    suggestedActions = existingShortcuts,
+                    isActionsLoading = false
+                )
             }
+            return
+        }
+
+        // Update UI right away with any shortcuts we already have while scanning only the unscanned item(s)
+        _state.update {
+            it.copy(
+                suggestedActions = existingShortcuts,
+                isActionsLoading = true
+            )
         }
 
         actionsJob?.cancel()
         actionsJob = viewModelScope.launch(Dispatchers.IO) {
-            _state.update { it.copy(isActionsLoading = true) }
-            val output = runCatching {
-                tool.execute(
-                    SuggestSpaceActionsInput(
-                        spaceName = current.space?.name ?: "Space",
-                        itemSnippets = snippets
-                    )
-                )
-            }.getOrNull()
-            val actions = output?.actions.orEmpty()
-            if (actions.isNotEmpty()) {
-                putCachedActions(signature, actions)
+            val spaceTitle = _state.value.space?.name ?: "Space"
+            val updatedById = mutableMapOf<ItemId, Item>()
+            for (item in unscannedItems) {
+                val snippet = item.extractedText?.trim().orEmpty()
+                if (snippet.isBlank()) continue
+                val itemActions = runCatching {
+                    tool.execute(
+                        SuggestSpaceActionsInput(
+                            spaceName = spaceTitle,
+                            itemSnippets = listOf(snippet)
+                        )
+                    ).actions
+                }.getOrDefault(emptyList())
+                val persisted = item.withPersistedShortcuts(itemActions)
+                updatedById[item.id] = persisted
+                runCatching { itemRepo.update(persisted) }
+            }
+
+            val latestItems = _state.value.items
+                .filter { !it.extractedText.isNullOrBlank() }
+                .map { updatedById[it.id] ?: it }
+            val merged = mergeSpaceItemShortcuts(latestItems)
+            lastActionsSignature = latestItems.joinToString("#") {
+                "${it.id.value}:${it.contentFingerprint()}:${it.hasScannedShortcutsForCurrentContent()}"
             }
             _state.update {
                 it.copy(
-                    suggestedActions = actions,
+                    suggestedActions = merged,
                     isActionsLoading = false
                 )
             }
+        }
+    }
+
+    internal fun mergeSpaceItemShortcuts(items: List<Item>): List<SpaceAction> {
+        val allActions = items.flatMap { it.persistedShortcuts() }
+        if (allActions.isEmpty()) return emptyList()
+
+        // Prioritize specific actionable shortcuts (OPEN_LINK, COPY_VALUE, SUM_EXPENSES, REMINDER) over generic SUMMARY_NOTE
+        val prioritized = allActions
+            .distinctBy { "${it.actionType.name}:${it.payload.lowercase()}" }
+            .sortedBy { action ->
+                when (action.actionType) {
+                    SpaceActionType.OPEN_LINK -> 0
+                    SpaceActionType.COPY_VALUE -> 1
+                    SpaceActionType.SUM_EXPENSES -> 2
+                    SpaceActionType.REMINDER -> 3
+                    SpaceActionType.SUMMARY_NOTE -> 4
+                }
+            }
+        val nonSummary = prioritized.filter { it.actionType != SpaceActionType.SUMMARY_NOTE }
+        return if (nonSummary.isNotEmpty()) {
+            nonSummary.take(4)
+        } else {
+            prioritized.take(3)
         }
     }
 
@@ -171,27 +234,6 @@ class SpaceDetailViewModel(
             if (sp != null) {
                 val count = itemRepo.getBySpaceId(spaceId).size
                 spaceRepo.update(sp.copy(itemCount = count))
-            }
-        }
-    }
-
-    companion object {
-        private const val MAX_ACTION_CACHE_ENTRIES = 50
-        private val actionsCacheMutex = Mutex()
-        private val actionsCacheLru = LinkedHashMap<String, List<SpaceAction>>()
-        private val actionsCacheState = MutableStateFlow<Map<String, List<SpaceAction>>>(emptyMap())
-
-        private suspend fun putCachedActions(signature: String, actions: List<SpaceAction>) {
-            actionsCacheMutex.withLock {
-                actionsCacheLru.remove(signature)
-                actionsCacheLru[signature] = actions
-                if (actionsCacheLru.size > MAX_ACTION_CACHE_ENTRIES) {
-                    val eldest = actionsCacheLru.keys.firstOrNull()
-                    if (eldest != null) {
-                        actionsCacheLru.remove(eldest)
-                    }
-                }
-                actionsCacheState.value = actionsCacheLru.toMap()
             }
         }
     }

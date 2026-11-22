@@ -1,7 +1,9 @@
 package com.bhaskar.tangle.domain.inference
 
+import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.EmbeddingEngine
 import com.google.ai.edge.litertlm.EmbeddingEngineConfig
+import com.google.ai.edge.litertlm.EmbeddingOptions
 import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -9,11 +11,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class JvmVectorEmbeddingClient : VectorEmbeddingClient {
-    private val modelsDir = File(System.getProperty("user.home"), ".tangle/models")
+class JvmVectorEmbeddingClient(
+    private val modelsDir: File = File(System.getProperty("user.home"), ".tangle/models")
+) : VectorEmbeddingClient {
     private var engine: EmbeddingEngine? = null
     private var activeModelPath: String? = null
     private val mutex = Mutex()
+    private val options = EmbeddingOptions(normalize = true)
 
     private fun resolveEmbeddingModelFile(): File? {
         val validNames = modelsDir.listFiles()
@@ -24,27 +28,84 @@ class JvmVectorEmbeddingClient : VectorEmbeddingClient {
         return File(modelsDir, fileName)
     }
 
+    private fun getOrInitEngineUnlocked(modelFile: File): EmbeddingEngine {
+        val current = engine
+        if (current != null && activeModelPath == modelFile.absolutePath) {
+            return current
+        }
+        closeUnlocked()
+        val cacheDir = File(modelsDir, ".litert_cache").apply { mkdirs() }.absolutePath
+        return EmbeddingEngine(
+            EmbeddingEngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(),
+                cacheDir = cacheDir
+            )
+        ).also {
+            it.initialize()
+            engine = it
+            activeModelPath = modelFile.absolutePath
+        }
+    }
+
+    private fun closeUnlocked() {
+        engine?.let { runCatching { it.close() } }
+        engine = null
+        activeModelPath = null
+    }
+
     override suspend fun getEmbedding(text: String): FloatArray = withContext(Dispatchers.IO) {
+        val formatted = formatForEmbeddingGemma2(text, EmbeddingTask.DOCUMENT)
+        computeFormattedEmbedding(formatted)
+    }
+
+    override suspend fun getEmbedding(text: String, task: EmbeddingTask): FloatArray = withContext(Dispatchers.IO) {
+        val formatted = formatForEmbeddingGemma2(text, task)
+        computeFormattedEmbedding(formatted)
+    }
+
+    override suspend fun getEmbeddingsBatch(
+        texts: List<String>,
+        task: EmbeddingTask
+    ): List<FloatArray> = withContext(Dispatchers.IO) {
+        if (texts.isEmpty()) return@withContext emptyList()
+        val formattedList = texts.map { formatForEmbeddingGemma2(it, task) }
         mutex.withLock {
             val modelFile = resolveEmbeddingModelFile()
             if (modelFile == null) {
-                engine = null
-                activeModelPath = null
-                return@withLock computeFallbackEmbedding(text)
+                closeUnlocked()
+                return@withLock formattedList.map { computeFallbackEmbedding(it) }
             }
             try {
-                if (engine == null || activeModelPath != modelFile.absolutePath) {
-                    engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = modelFile.absolutePath)).also {
-                        it.initialize()
-                    }
-                    activeModelPath = modelFile.absolutePath
+                val activeEngine = getOrInitEngineUnlocked(modelFile)
+                val batchInputs = formattedList.map { listOf(InputData.Text(it)) }
+                val responses = activeEngine.computeEmbeddingBatch(batchInputs, options)
+                responses.mapIndexed { idx, resp ->
+                    val emb = resp.embedding
+                    if (emb.isNotEmpty()) normalizeVectorL2(emb) else computeFallbackEmbedding(formattedList[idx])
                 }
-                val emb = engine?.computeEmbedding(listOf(InputData.Text(text)))?.embedding
-                if (emb != null && emb.isNotEmpty()) emb else computeFallbackEmbedding(text)
             } catch (_: Throwable) {
-                engine = null
-                activeModelPath = null
-                computeFallbackEmbedding(text)
+                closeUnlocked()
+                formattedList.map { computeFallbackEmbedding(it) }
+            }
+        }
+    }
+
+    private suspend fun computeFormattedEmbedding(formatted: String): FloatArray {
+        if (formatted.isBlank()) return computeFallbackEmbedding(formatted)
+        return mutex.withLock {
+            val modelFile = resolveEmbeddingModelFile()
+            if (modelFile == null) {
+                closeUnlocked()
+                return@withLock computeFallbackEmbedding(formatted)
+            }
+            try {
+                val activeEngine = getOrInitEngineUnlocked(modelFile)
+                val emb = activeEngine.computeEmbedding(listOf(InputData.Text(formatted)), options).embedding
+                if (emb.isNotEmpty()) normalizeVectorL2(emb) else computeFallbackEmbedding(formatted)
+            } catch (_: Throwable) {
+                closeUnlocked()
+                computeFallbackEmbedding(formatted)
             }
         }
     }

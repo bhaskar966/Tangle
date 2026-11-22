@@ -7,6 +7,7 @@ import cnames.structs.LiteRtLmEngineSettings
 import cnames.structs.LiteRtLmJsonResponse
 import cnames.structs.LiteRtLmSessionConfig
 import com.bhaskar.tangle.domain.inference.BaseOnDeviceInferenceClient
+import com.bhaskar.tangle.domain.inference.InferenceBackend
 import com.bhaskar.tangle.domain.inference.InferenceResult
 import com.bhaskar.tangle.domain.inference.ModelRole
 import com.bhaskar.tangle.domain.inference.ModelStatus
@@ -57,6 +58,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSUserDefaults
 
 @OptIn(ExperimentalForeignApi::class)
 class IosInferenceClient : BaseOnDeviceInferenceClient() {
@@ -67,6 +69,16 @@ class IosInferenceClient : BaseOnDeviceInferenceClient() {
         private set
     override var loadedModelPath: String? = null
         private set
+
+    init {
+        val saved = NSUserDefaults.standardUserDefaults.stringForKey(BACKEND_PREF_KEY)?.uppercase()
+        preferredBackend = InferenceBackend.entries.firstOrNull { it.name == saved } ?: InferenceBackend.GPU
+    }
+
+    override suspend fun setPreferredBackend(backend: InferenceBackend) {
+        NSUserDefaults.standardUserDefaults.setObject(backend.name, forKey = BACKEND_PREF_KEY)
+        super.setPreferredBackend(backend)
+    }
 
     private val modelsDir: String
         get() = iosModelsDirPath()
@@ -104,18 +116,26 @@ class IosInferenceClient : BaseOnDeviceInferenceClient() {
                 val (resolvedRole, fileName) = resolved
                 val targetPath = "$modelsDir/$fileName"
 
-                val activeEngine = if (engine != null && loadedModelPath == targetPath) {
-                    engine!!
+                val currentEngine = engine
+                val activeEngine = if (currentEngine != null && loadedModelPath == targetPath) {
+                    currentEngine
                 } else {
                     evictUnlocked()
                     val cacheDir = iosLiteRtCacheDirPath()
                     // The iOS Simulator virtual Metal device does not support MTLResidencySet required by
                     // LiteRT-LM's GpuBackendMetal and aborts inside MTLDebugDevice if "gpu" is requested.
-                    val created = if (isIosSimulator()) {
-                        createEngine(targetPath, cacheDir, backend = "cpu")
-                    } else {
+                    val gpuCandidate = if (preferredBackend == InferenceBackend.GPU && !isIosSimulator()) {
                         createEngine(targetPath, cacheDir, backend = "gpu")
-                            ?: createEngine(targetPath, cacheDir, backend = "cpu")
+                    } else {
+                        null
+                    }
+                    val created = if (gpuCandidate != null) {
+                        activeHardwareBackend = InferenceBackend.GPU
+                        gpuCandidate
+                    } else {
+                        createEngine(targetPath, cacheDir, backend = "cpu")?.also {
+                            activeHardwareBackend = InferenceBackend.CPU
+                        }
                     } ?: return@withLock InferenceResult.Error(
                         IllegalStateException("Creating LiteRT-LM engine failed: ${lastErrorMessage()}")
                     )
@@ -162,9 +182,10 @@ class IosInferenceClient : BaseOnDeviceInferenceClient() {
                 }
 
                 try {
+                    val safePrompt = sanitizeForNativeJsonUtf8(prompt)
                     val userMessageJson = buildJsonObject {
                         put("role", "user")
-                        put("content", textContents(prompt))
+                        put("content", textContents(safePrompt))
                     }.toString()
 
                     val responseJson = memScoped {
@@ -216,6 +237,7 @@ class IosInferenceClient : BaseOnDeviceInferenceClient() {
         engine = null
         loadedRole = null
         loadedModelPath = null
+        activeHardwareBackend = null
     }
 
     private fun createEngine(modelPath: String, cacheDir: String, backend: String): CPointer<LiteRtLmEngine>? = memScoped {
@@ -260,5 +282,6 @@ class IosInferenceClient : BaseOnDeviceInferenceClient() {
 
     private companion object {
         const val MAX_NUM_TOKENS = 4096
+        const val BACKEND_PREF_KEY = "tangle.litert.preferred_backend"
     }
 }

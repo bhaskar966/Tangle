@@ -2,10 +2,12 @@ package com.bhaskar.tangle.presentation.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bhaskar.tangle.domain.inference.EmbeddingTask
 import com.bhaskar.tangle.domain.inference.VectorEmbeddingClient
 import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_ID
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.visibleProvenanceSignals
 import com.bhaskar.tangle.domain.repository.ChatRepository
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
@@ -139,7 +141,7 @@ class ChatViewModel(
                 )
             )
             try {
-                val embedding = vectorEmbeddingClient.getEmbedding(trimmed)
+                val embedding = vectorEmbeddingClient.getEmbedding(trimmed, EmbeddingTask.SEARCH_QUERY)
                 val response = scopedChatUseCase.execute(trimmed, spaceId, embedding, priorHistory)
                 val matchedItems = matchCitedItems(response, trimmed)
                 val assistantMsgId = Uuid.random().toString()
@@ -258,7 +260,7 @@ class ChatViewModel(
                         }
                     }
 
-                    item.clusterExplanation?.matchedSignals?.forEach { signal ->
+                    item.clusterExplanation?.visibleProvenanceSignals()?.forEach { signal ->
                         if (response.contains(signal.label, ignoreCase = true) ||
                             response.contains(signal.detail, ignoreCase = true)
                         ) {

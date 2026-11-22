@@ -7,65 +7,97 @@ import com.bhaskar.tangle.domain.tools.AgentTool
 import com.bhaskar.tangle.domain.tools.AnswerFromContextInput
 import com.bhaskar.tangle.domain.tools.AnswerFromContextOutput
 
-class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceClient) : AgentTool<AnswerFromContextInput, AnswerFromContextOutput> {
+class AnswerFromContextToolImpl(
+    private val inferenceClient: OnDeviceInferenceClient
+) : AgentTool<AnswerFromContextInput, AnswerFromContextOutput> {
+
     override suspend fun execute(input: AnswerFromContextInput): AnswerFromContextOutput {
         if (input.relevantItemTexts.isEmpty()) {
             return AnswerFromContextOutput("There are no notes in this Space yet.")
         }
         val rawQuestion = input.question.trim().take(240)
-        val recentHistory = input.conversationHistory.takeLast(4)
-        val lastUserQuestion = recentHistory
-            .lastOrNull { it.startsWith("User: ") }
-            ?.removePrefix("User: ")
-            ?.trim()
-        val effectiveQuestion = if (
+        if (isConversationalGreeting(rawQuestion)) {
+            return AnswerFromContextOutput(
+                "Hi! I can help you answer questions about your saved notes in this Space. What would you like to know?"
+            )
+        }
+
+        val cleanedHistory = sanitizeConversationHistory(input.conversationHistory)
+        val lastValidTurn = cleanedHistory.lastOrNull()
+        val effectiveQuestion = when {
+            isBroadSummaryQuestion(rawQuestion) ->
+                "Summarize what these saved notes are about, including the key topics, entities, dates, and details."
+            isPronounFollowUpQuestion(rawQuestion) && lastValidTurn != null -> {
+                val contextHint = (lastValidTurn.second ?: lastValidTurn.first).take(140)
+                "$rawQuestion (regarding: $contextHint)"
+            }
             isShortFollowUpFragment(rawQuestion) &&
-            !lastUserQuestion.isNullOrBlank() &&
-            !lastUserQuestion.equals(rawQuestion, ignoreCase = true)
-        ) {
-            "$lastUserQuestion ($rawQuestion)"
-        } else {
-            rawQuestion
+                lastValidTurn != null &&
+                !lastValidTurn.first.equals(rawQuestion, ignoreCase = true) &&
+                !isConversationalGreeting(lastValidTurn.first) -> {
+                "${lastValidTurn.first} ($rawQuestion)"
+            }
+            else -> rawQuestion
         }
 
-        // Hybrid Re-ranking: sort item texts by keyword & entity match score against the question
-        val hasKeywordHits = input.relevantItemTexts.any { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) > 0.15f }
-        val filteredItemTexts = if (hasKeywordHits) {
-            input.relevantItemTexts.filter { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) > 0f }
-        } else {
-            input.relevantItemTexts
+        // Preserve upstream RRF order when no strong keyword signal overrides it,
+        // and filter out zero-keyword items only when strong lexical matches exist.
+        val scoredWithIndex = input.relevantItemTexts.mapIndexed { idx, text ->
+            Triple(idx, text, HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, text))
         }
-        val rankedItemTexts = filteredItemTexts
-            .sortedByDescending { HybridRetrievalDefaults.computeKeywordScore(effectiveQuestion, it) }
+        val hasStrongKeywordHits = scoredWithIndex.any { it.third >= 0.22f }
+        val filtered = if (hasStrongKeywordHits) {
+            scoredWithIndex.filter { it.third > 0f || it.first == 0 }
+        } else {
+            scoredWithIndex
+        }
+        val rankedItemTexts = filtered
+            .sortedWith(compareByDescending<Triple<Int, String, Float>> { it.third }.thenBy { it.first })
+            .map { it.second }
 
-        val boundedItemTexts = rankedItemTexts
+        // Select salient paragraphs/rows per item (~560 chars/item, up to 2400 chars total) instead of blind take(280)
+        val selectedChunks = rankedItemTexts
             .take(5)
-            .map { it.trim().replace(Regex("\\s+"), " ").take(280) }
-        val texts = boundedItemTexts.joinToString("\n\n").take(1200)
+            .mapIndexed { idx, itemText ->
+                val chunk = selectSalientChunkForItem(itemText, effectiveQuestion, maxChars = 560)
+                "[${idx + 1}] $chunk"
+            }
+        val texts = selectedChunks.joinToString("\n\n").take(2400)
 
-        val historySection = if (recentHistory.isNotEmpty()) {
-            val boundedHistory = recentHistory
-                .map { it.replace(Regex("\\s+"), " ").take(120) }
-                .joinToString("\n")
-                .take(320)
-            "\nRecent Chat:\n$boundedHistory\n"
+        val historyLines = cleanedHistory.takeLast(2).flatMap { (userQ, assistantA) ->
+            buildList {
+                add("User: ${collapseWhitespace(userQ).take(120)}")
+                if (!assistantA.isNullOrBlank()) {
+                    add("Assistant: ${collapseWhitespace(assistantA).take(160)}")
+                }
+            }
+        }
+        val historySection = if (historyLines.isNotEmpty()) {
+            "\nRecent ChatContext (for resolving pronouns only; always check Saved Notes above for every new question):\n" +
+                historyLines.joinToString("\n").take(360) + "\n"
         } else {
             ""
         }
 
         val prompt = """
-            You are an intelligent memory companion. Prioritize the Saved Notes and Memories below for personal details (flights, hotels, dates, prices, IDs, receipts, codes), and combine those details with your own general world knowledge (geography, landmarks, concepts, recommendations) when answering. Give a direct, helpful answer in 1 to 3 sentences based on these notes.
-            
+            You are an intelligent memory companion answering the user's question from their Saved Notes below.
+            Rules:
+            - Answer the current Question directly using the Saved Notes below, even if an earlier question in Recent ChatContext could not be answered.
+            - Base all personal details (flights, hotels, dates, prices, IDs, receipts, codes, settings, names, quantities, URLs) strictly on the Saved Notes below.
+            - Include exact numbers, codes, dates, URLs, and names from the matching note(s) in 1 to 3 concise sentences.
+            - If the user asks about a personal detail or record that is NOT present in the Saved Notes below, state clearly: "I couldn't find that in your saved notes." Do not guess or invent missing numbers, codes, or facts.
+            - You may use general world knowledge only when the user asks a general geography or landmark question about a destination already mentioned in their notes.
+
             Saved Notes:
             $texts
             $historySection
             Question: $effectiveQuestion
-            
+
             Answer:
         """.trimIndent()
-        
+
         val result = inferenceClient.runTask(prompt)
-        
+
         return when (result) {
             is InferenceResult.Success -> AnswerFromContextOutput(cleanAndDeduplicateAnswer(result.rawText))
             is InferenceResult.Unavailable -> {
@@ -87,11 +119,77 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
         }
     }
 
+    internal fun selectSalientChunkForItem(
+        rawItemText: String,
+        question: String,
+        maxChars: Int = 560
+    ): String {
+        val cleanLines = rawItemText
+            .lineSequence()
+            .map { collapseWhitespace(it) }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("Thumbnail Path:", ignoreCase = true) &&
+                    !line.startsWith("Thumbnail URL:", ignoreCase = true)
+            }
+            .distinct()
+            .toList()
+
+        if (cleanLines.isEmpty()) return collapseWhitespace(rawItemText).take(maxChars)
+
+        val fullJoined = cleanLines.joinToString("\n")
+        if (fullJoined.length <= maxChars) return fullJoined
+
+        val qLower = question.lowercase()
+        val asksForLink = qLower.contains("link") || qLower.contains("url") || qLower.contains("website") || qLower.contains("source")
+
+        // Always keep line 0 (the item title / header), then score remaining lines/blocks by query relevance
+        val header = cleanLines.first()
+        val remaining = cleanLines.drop(1)
+        val scoredIndices = remaining.indices
+            .map { idx ->
+                val line = remaining[idx]
+                val lineScore = HybridRetrievalDefaults.computeKeywordScore(question, line)
+                val urlBonus = if (asksForLink && (line.startsWith("Source URL:", ignoreCase = true) || line.contains("http://") || line.contains("https://"))) {
+                    0.75f
+                } else {
+                    0f
+                }
+                // Small position prior so early summary/table header lines break ties
+                val positionPrior = (1f / (idx + 2).toFloat()) * 0.05f
+                idx to (lineScore + urlBonus + positionPrior)
+            }
+            .sortedByDescending { it.second }
+
+        val chosenIndices = mutableSetOf<Int>()
+        var currentLen = header.length
+        for ((idx, _) in scoredIndices) {
+            val candidateLen = remaining[idx].length + 1
+            if (currentLen + candidateLen <= maxChars) {
+                chosenIndices.add(idx)
+                currentLen += candidateLen
+            } else if (chosenIndices.isEmpty()) {
+                chosenIndices.add(idx)
+                break
+            }
+        }
+
+        val orderedLines = buildList {
+            add(header)
+            for (idx in remaining.indices) {
+                if (idx in chosenIndices) {
+                    add(remaining[idx])
+                }
+            }
+        }
+        return orderedLines.joinToString("\n").take(maxChars)
+    }
+
     internal fun extractMatchingSnippets(relevantTexts: List<String>, question: String): String {
         val snippets = relevantTexts.take(4).mapNotNull { itemText ->
-            val cleaned = itemText.trim().replace(Regex("\\s+"), " ")
+            val cleaned = collapseWhitespace(itemText)
             if (cleaned.isBlank()) return@mapNotNull null
-            val sentences = cleaned.split(Regex("(?<=[.!?])\\s+"))
+            val sentences = splitSentences(cleaned)
             val scoredSentences = sentences
                 .map { s -> s to HybridRetrievalDefaults.computeKeywordScore(question, s) }
                 .filter { it.second > 0f }
@@ -115,11 +213,75 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
         }
     }
 
+    internal fun isConversationalGreeting(question: String): Boolean {
+        val cleaned = question.trim().trimEnd('?', '.', '!').lowercase()
+        return cleaned in setOf("hi", "hello", "hey", "hi there", "hello there", "good morning", "good evening")
+    }
+
+    internal fun isBroadSummaryQuestion(question: String): Boolean {
+        val cleaned = question.trim().trimEnd('?', '.', '!').lowercase()
+        return cleaned == "what is it about" ||
+            cleaned == "what's it about" ||
+            cleaned == "what it's about" ||
+            cleaned == "whats it about" ||
+            cleaned == "what is this about" ||
+            cleaned == "what's this about" ||
+            cleaned == "what is this space about" ||
+            cleaned == "what are these notes about"
+    }
+
+    internal fun isPronounFollowUpQuestion(question: String): Boolean {
+        val cleaned = question.trim().trimEnd('?', '.', '!').lowercase()
+        val words = splitWhitespace(cleaned)
+        if (words.isEmpty() || words.size > 7) return false
+        val hasPronoun = words.any { it in setOf("it", "its", "that", "this", "there", "they", "them", "their") }
+        return hasPronoun && !isBroadSummaryQuestion(question)
+    }
+
+    internal fun sanitizeConversationHistory(history: List<String>): List<Pair<String, String?>> {
+        val pairs = mutableListOf<Pair<String, String?>>()
+        var pendingUser: String? = null
+        for (line in history) {
+            when {
+                line.startsWith("User: ") -> {
+                    val u = line.removePrefix("User: ").trim()
+                    if (pendingUser != null && !isConversationalGreeting(pendingUser)) {
+                        pairs.add(pendingUser to null)
+                    }
+                    pendingUser = u
+                }
+                line.startsWith("Assistant: ") -> {
+                    val a = line.removePrefix("Assistant: ").trim()
+                    val u = pendingUser
+                    pendingUser = null
+                    if (u != null) {
+                        val isAbstentionOrGreeting =
+                            isConversationalGreeting(u) ||
+                                a.contains("couldn't find that in your saved notes", ignoreCase = true) ||
+                                a.contains("couldn't find any information", ignoreCase = true) ||
+                                a.startsWith("Hi! I can help you", ignoreCase = true) ||
+                                a.startsWith("Error:", ignoreCase = true)
+                        if (!isAbstentionOrGreeting) {
+                            pairs.add(u to a)
+                        }
+                    }
+                }
+            }
+        }
+        return pairs
+    }
+
+    private fun extractTopicAnchor(previousQuestion: String, previousAnswer: String?): String {
+        // Prefer the previous answer's key nouns/entities if available, otherwise the previous question
+        val source = previousAnswer?.takeIf { it.isNotBlank() } ?: previousQuestion
+        return collapseWhitespace(source).take(110)
+    }
+
     internal fun isShortFollowUpFragment(question: String): Boolean {
         val cleaned = question.trim().trimEnd('?', '.', '!').lowercase()
-        val words = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (isConversationalGreeting(cleaned) || isBroadSummaryQuestion(cleaned)) return false
+        val words = splitWhitespace(cleaned)
         if (words.isEmpty() || words.size > 4) return false
-        // Standalone questions starting with "what is/are", "where is/are", "who is", "is there" are complete questions
         if (
             cleaned.startsWith("what is ") ||
             cleaned.startsWith("what are ") ||
@@ -129,7 +291,21 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
         ) {
             return false
         }
-        return words.size <= 3 || cleaned.startsWith("in which ") || cleaned.startsWith("what about ")
+        // Only treat as an implicit follow-up fragment when it starts with a prepositional/continuation cue
+        // or contains a pronoun ("in flight", "in which terminal?", "what about the hotel?", "how much was it?").
+        // Self-contained noun queries like "flight number?", "website link", "hotel price?" should NOT be rewritten
+        // with the previous turn's failed question!
+        return cleaned.startsWith("in ") ||
+            cleaned.startsWith("on ") ||
+            cleaned.startsWith("for ") ||
+            cleaned.startsWith("from ") ||
+            cleaned.startsWith("at ") ||
+            cleaned.startsWith("by ") ||
+            cleaned.startsWith("with ") ||
+            cleaned.startsWith("what about ") ||
+            cleaned.startsWith("how about ") ||
+            cleaned.startsWith("and ") ||
+            words.any { it in setOf("it", "its", "that", "this", "there", "they", "them") }
     }
 
     internal fun cleanAndDeduplicateAnswer(raw: String): String {
@@ -141,10 +317,10 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
             .substringBefore("\nSaved Notes:")
             .substringBefore("\nRecent Chat:")
             .trim()
-        if (beforeMarkers.isEmpty()) return "I couldn't find that in this Space's notes."
+        if (beforeMarkers.isEmpty()) return "I couldn't find that in your saved notes."
 
         val paragraphs = beforeMarkers
-            .split(Regex("\\n\\s*\\n|\\r?\\n"))
+            .lines()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
@@ -161,8 +337,7 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
         }
 
         val firstParagraph = uniqueParagraphs.firstOrNull() ?: beforeMarkers
-        // Also deduplicate repeated sentences within a single paragraph
-        val sentences = firstParagraph.split(Regex("(?<=[.!?])\\s+"))
+        val sentences = splitSentences(firstParagraph)
         val uniqueSentences = mutableListOf<String>()
         for (s in sentences) {
             val trimmedSentence = s.trim()
@@ -176,5 +351,58 @@ class AnswerFromContextToolImpl(private val inferenceClient: OnDeviceInferenceCl
             }
         }
         return uniqueSentences.joinToString(" ").ifBlank { firstParagraph }
+    }
+
+    private fun collapseWhitespace(text: String): String {
+        val sb = StringBuilder(text.length)
+        var lastWasSpace = true
+        for (ch in text) {
+            if (ch.isWhitespace()) {
+                if (!lastWasSpace) {
+                    sb.append(' ')
+                    lastWasSpace = true
+                }
+            } else {
+                sb.append(ch)
+                lastWasSpace = false
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun splitWhitespace(text: String): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        for (ch in text) {
+            if (ch.isWhitespace()) {
+                if (sb.isNotEmpty()) {
+                    out.add(sb.toString())
+                    sb.setLength(0)
+                }
+            } else {
+                sb.append(ch)
+            }
+        }
+        if (sb.isNotEmpty()) out.add(sb.toString())
+        return out
+    }
+
+    private fun splitSentences(text: String): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        for (i in text.indices) {
+            val ch = text[i]
+            sb.append(ch)
+            if ((ch == '.' || ch == '!' || ch == '?') &&
+                (i + 1 == text.length || text[i + 1].isWhitespace())
+            ) {
+                val s = sb.toString().trim()
+                if (s.isNotEmpty()) out.add(s)
+                sb.setLength(0)
+            }
+        }
+        val tail = sb.toString().trim()
+        if (tail.isNotEmpty()) out.add(tail)
+        return out
     }
 }

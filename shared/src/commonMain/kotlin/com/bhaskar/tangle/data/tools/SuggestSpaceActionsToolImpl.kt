@@ -36,6 +36,11 @@ class SuggestSpaceActionsToolImpl(
             Output format (1 action per line, maximum 3 lines, no extra text):
             TYPE | LABEL | PAYLOAD
 
+            Example:
+            COPY_VALUE | Copy Flight PNR | KC2027X
+            REMINDER | Flight to Krakow | 2027-05-19 10:30
+            SUM_EXPENSES | Total Trip Cost | ${'$'}880.50
+
             Notes:
             $joinedSnippets
 
@@ -43,7 +48,7 @@ class SuggestSpaceActionsToolImpl(
         """.trimIndent()
 
         val rawResponse = runCatching {
-            inferenceClient.generateResponse(prompt, role = ModelRole.ACTION)
+            inferenceClient.generateResponse(prompt, role = ModelRole.REASONING)
         }.getOrNull()
 
         val parsedActions = if (!rawResponse.isNullOrBlank()) {
@@ -63,13 +68,14 @@ class SuggestSpaceActionsToolImpl(
         val results = mutableListOf<SpaceAction>()
         for (rawLine in rawText.lineSequence()) {
             if (results.size >= 3) break
-            val cleaned = rawLine
-                .trim()
-                .removePrefix("- ")
-                .removePrefix("* ")
-                .replace(LEADING_NUMBER_REGEX, "")
-                .trim('`', '"', '\'', ' ')
+            val cleaned = stripLeadingListPrefix(
+                rawLine
+                    .trim()
+                    .removePrefix("- ")
+                    .removePrefix("* ")
+            ).trim('`', '"', '\'', ' ')
             if (cleaned.isBlank() || !cleaned.contains('|')) continue
+            if (cleaned.equals("TYPE | LABEL | PAYLOAD", ignoreCase = true)) continue
 
             val parts = cleaned.split('|').map { it.trim() }
             if (parts.size < 3) continue
@@ -246,6 +252,15 @@ class SuggestSpaceActionsToolImpl(
         )
     }
 
+    private fun stripLeadingListPrefix(text: String): String {
+        var idx = 0
+        while (idx < text.length && text[idx].isDigit()) idx++
+        if (idx > 0 && idx < text.length && (text[idx] == '.' || text[idx] == ')')) {
+            return text.substring(idx + 1).trimStart()
+        }
+        return text
+    }
+
     private fun formatAmount(symbol: String, value: Double): String {
         val roundedCents = (value * 100.0).roundToLong()
         return if (roundedCents % 100L == 0L) {
@@ -258,7 +273,6 @@ class SuggestSpaceActionsToolImpl(
     }
 
     companion object {
-        private val LEADING_NUMBER_REGEX = Regex("""^\d+[.)]\s*""")
         private val CURRENCY_REGEX = Regex(
             """(?:([₹$€£¥]|USD|INR|EUR|GBP|JPY|Rs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?))|(?:(\d[\d,]*(?:\.\d{1,2})?)\s*(USD|INR|EUR|GBP|JPY))""",
             RegexOption.IGNORE_CASE

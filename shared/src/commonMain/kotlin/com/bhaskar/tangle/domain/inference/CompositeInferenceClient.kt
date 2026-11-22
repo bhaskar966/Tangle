@@ -67,6 +67,17 @@ class CompositeInferenceClient(
     override val loadedModelPath: String?
         get() = localClient.loadedModelPath
 
+    override val preferredBackend: InferenceBackend
+        get() = localClient.preferredBackend
+
+    override val activeHardwareBackend: InferenceBackend?
+        get() = localClient.activeHardwareBackend
+
+    override suspend fun setPreferredBackend(backend: InferenceBackend) {
+        localClient.setPreferredBackend(backend)
+        refreshTelemetry()
+    }
+
     fun refreshTelemetry() {
         _telemetry.update {
             it.copy(
@@ -95,7 +106,7 @@ class CompositeInferenceClient(
         val actualRole = localClient.loadedRole ?: role
         _telemetry.update {
             it.copy(
-                activeBackend = "On-Device LiteRT-LM",
+                activeBackend = currentBackendName(),
                 residentRole = localClient.loadedRole,
                 lastTaskSummary = if (localText.isNotBlank()) {
                     "${actualRole.name} • ${elapsedMs}ms"
@@ -135,7 +146,7 @@ class CompositeInferenceClient(
         val actualRole = localClient.loadedRole ?: role
         _telemetry.update {
             it.copy(
-                activeBackend = "On-Device LiteRT-LM",
+                activeBackend = currentBackendName(),
                 residentRole = localClient.loadedRole,
                 lastTaskSummary = when (result) {
                     is InferenceResult.Success -> "${actualRole.name} • ${elapsedMs}ms"
@@ -188,7 +199,7 @@ class CompositeInferenceClient(
                 return "LAN Host ($host)"
             }
         }
-        return "On-Device LiteRT-LM"
+        return "On-Device LiteRT-LM (${localClient.activeHardwareBackend?.shortLabel ?: localClient.preferredBackend.shortLabel})"
     }
 
     private suspend fun tryRemoteGenerate(prompt: String, role: ModelRole): String? {
