@@ -135,10 +135,10 @@ class WebLinkExtractor(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 8_000L
         private const val REQUEST_TIMEOUT_MS = 12_000L
-        private const val MAX_HTML_CHARS = 1_500_000
+        private const val MAX_HTML_CHARS = 3_000_000
         private const val MAX_IMAGE_BYTES = 2_500_000L
-        private const val MAX_CSV_SAMPLE_BYTES = 32_768L
-        private const val MAX_PDF_BYTES = 10_000_000L
+        private const val MAX_CSV_SAMPLE_BYTES = 524_288L
+        private const val MAX_PDF_BYTES = 25_000_000L
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
         private const val REDDIT_API_USER_AGENT =

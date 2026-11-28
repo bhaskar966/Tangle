@@ -499,6 +499,92 @@ class DocumentPreviewParserTest {
         assertEquals(listOf("Region", "Revenue", "Growth"), xlsxItem.spreadsheetPreviewCells[0])
         assertEquals(listOf("APAC", "$4.2M", "18%"), xlsxItem.spreadsheetPreviewCells[1])
     }
+
+    @Test
+    fun parseHtmlPreservesLongWebpageContentPast4000Chars() {
+        val paragraphs = (1..40).joinToString("\n") { idx ->
+            "<p>Paragraph $idx: " + "Detailed technical documentation section content ".repeat(8) + "MARKER_$idx.</p>"
+        }
+        val html = """
+            <html>
+            <head><title>Comprehensive Long Docs</title></head>
+            <body>
+                <main>
+                    <h1>Long Documentation Guide</h1>
+                    $paragraphs
+                </main>
+            </body>
+            </html>
+        """.trimIndent()
+
+        val parsed = WebLinkParser.parseHtml("https://example.com/long-docs", html)
+        assertTrue(parsed.readableText.length > 12_000, "Expected > 12,000 chars, got ${parsed.readableText.length}")
+        assertTrue(parsed.readableText.contains("MARKER_1."))
+        assertTrue(parsed.readableText.contains("MARKER_20."))
+        assertTrue(parsed.readableText.contains("MARKER_40."))
+
+        val enriched = WebLinkParser.formatEnrichedText(parsed)
+        val roundTripped = WebLinkParser.parseEnrichedWebText(enriched)
+        assertNotNull(roundTripped)
+        assertTrue(roundTripped.originalContent.contains("MARKER_1."))
+        assertTrue(roundTripped.originalContent.contains("MARKER_20."))
+        assertTrue(roundTripped.originalContent.contains("MARKER_40."))
+    }
+
+    @Test
+    fun parsePdfContentPreservesLongDocumentPast4000Chars() {
+        val longPdfText = (1..60).joinToString("\n") { idx ->
+            "Section $idx: " + "Long form document analysis and specifications ".repeat(6) + "PDF_END_$idx"
+        }
+        val parsed = WebLinkParser.parsePdfContent(
+            url = "https://example.com/specs/architecture.pdf",
+            rawPdfText = longPdfText,
+            extensionLabel = "PDF"
+        )
+        assertTrue(parsed.readableText.length > 12_000, "Expected > 12,000 chars, got ${parsed.readableText.length}")
+        assertTrue(parsed.readableText.contains("PDF_END_1"))
+        assertTrue(parsed.readableText.contains("PDF_END_30"))
+        assertTrue(parsed.readableText.contains("PDF_END_60"))
+    }
+
+    @Test
+    fun parseHtmlPreservesMultipleArticleElementsWithoutMain() {
+        val html = """
+            <html>
+            <head><title>Multi Article Feed</title></head>
+            <body>
+                <article>
+                    <h2>First Article</h2>
+                    <p>This is the complete first article with enough body text to pass threshold checks easily.</p>
+                </article>
+                <article>
+                    <h2>Second Article</h2>
+                    <p>This is the complete second article with important details at the bottom of the page.</p>
+                </article>
+            </body>
+            </html>
+        """.trimIndent()
+
+        val parsed = WebLinkParser.parseHtml("https://example.com/feed", html)
+        assertTrue(parsed.readableText.contains("First Article"))
+        assertTrue(parsed.readableText.contains("Second Article"))
+        assertTrue(parsed.readableText.contains("important details at the bottom"))
+    }
+
+    @Test
+    fun truncateAtBoundarySlicesCleanlyWithNotice() {
+        val input = "First line of text.\nSecond line with several words here.\nThird line that goes past the limit."
+        val truncated = WebLinkParser.truncateAtBoundary(input, maxChars = 55)
+        assertTrue(truncated.contains("First line of text."))
+        assertTrue(truncated.contains("[Content truncated at 55 characters]"))
+        assertFalse(truncated.contains("Third line"))
+        // Should slice cleanly at newline or word boundary, not mid-word
+        val prefix = truncated.substringBefore("\n\n[Content truncated")
+        assertTrue(prefix == "First line of text." || prefix.endsWith("words") || prefix.endsWith("several") || prefix.endsWith("here."))
+
+        val shortInput = "Short text"
+        assertEquals(shortInput, WebLinkParser.truncateAtBoundary(shortInput, maxChars = 55))
+    }
 }
 
 

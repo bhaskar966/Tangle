@@ -230,8 +230,8 @@ object DocumentPreviewParser {
     fun parseXlsxXml(
         sharedStringsXml: String?,
         sheetXml: String,
-        maxRows: Int = 60,
-        maxCols: Int = 12
+        maxRows: Int = 200,
+        maxCols: Int = 24
     ): List<List<String>> {
         val sharedStrings = if (!sharedStringsXml.isNullOrBlank()) {
             Regex("<si>([\\s\\S]*?)</si>")
@@ -295,8 +295,8 @@ object DocumentPreviewParser {
     fun parseCsvOrTsv(
         text: String,
         delimiter: Char = ',',
-        maxRows: Int = 60,
-        maxCols: Int = 12
+        maxRows: Int = 200,
+        maxCols: Int = 24
     ): List<List<String>> {
         return text.lineSequence()
             .filter { it.isNotBlank() }

@@ -63,7 +63,7 @@ actual fun extractPdfTextFromBytes(bytes: ByteArray): String? {
     return try {
         val url = NSURL.fileURLWithPath(tempPath)
         val pdfDoc = PDFDocument(uRL = url)
-        val pageCount = pdfDoc.pageCount.toInt().coerceAtMost(20)
+        val pageCount = pdfDoc.pageCount.toInt().coerceAtMost(200)
         buildString {
             for (i in 0 until pageCount) {
                 val pageText = pdfDoc.pageAtIndex(i.toULong())?.string?.trim()

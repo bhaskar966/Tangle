@@ -2,6 +2,7 @@ package com.bhaskar.tangle.domain.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.bhaskar.tangle.data.parsing.WebLinkParser
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
 import kotlinx.coroutines.Dispatchers
@@ -68,9 +69,13 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
         }
 
         ext in setOf("csv", "tsv") -> {
-            val raw = item.extractedText?.takeIf { it.isNotBlank() }
-                ?: runCatching { file.readText() }.getOrNull().orEmpty()
-            val rows = if (raw.contains(" | ")) {
+            val rawFromItem = item.extractedText?.takeIf { it.isNotBlank() }
+            val rawFromFile = runCatching { WebLinkParser.truncateAtBoundary(file.readText()) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+            val useFile = rawFromFile != null && (rawFromItem == null || rawFromFile.length > rawFromItem.length)
+            val raw = if (useFile) rawFromFile else rawFromItem.orEmpty()
+            val rows = if (!useFile && raw.contains(" | ")) {
                 DocumentPreviewParser.parseCsvOrTsv(raw, '|')
             } else {
                 DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
@@ -127,7 +132,7 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
         }
 
         else -> {
-            val fileText = runCatching { file.readText().take(32_000) }.getOrNull()
+            val fileText = runCatching { WebLinkParser.truncateAtBoundary(file.readText()) }.getOrNull()
             val effectiveText = item.extractedText?.takeIf { it.isNotBlank() } ?: fileText
             MediaPreviewData(
                 title = title,

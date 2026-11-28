@@ -30,7 +30,7 @@ actual fun extractPdfTextFromBytes(bytes: ByteArray): String? {
         Loader.loadPDF(bytes).use { document ->
             val stripper = PDFTextStripper().apply {
                 startPage = 1
-                endPage = document.numberOfPages.coerceAtMost(20)
+                endPage = document.numberOfPages.coerceAtMost(200)
             }
             stripper.getText(document).trim().takeIf { it.isNotBlank() }
         }

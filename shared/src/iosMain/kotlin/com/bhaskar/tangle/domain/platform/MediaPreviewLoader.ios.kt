@@ -3,6 +3,7 @@ package com.bhaskar.tangle.domain.platform
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.bhaskar.tangle.data.parsing.IosZipReader
+import com.bhaskar.tangle.data.parsing.WebLinkParser
 import com.bhaskar.tangle.data.parsing.extractPdfTextFromBytes
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.Item
@@ -66,9 +67,13 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
         }
 
         exists && ext in setOf("csv", "tsv") -> {
-            val raw = item.extractedText?.takeIf { it.isNotBlank() }
-                ?: NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null).orEmpty()
-            val rows = if (raw.contains(" | ")) {
+            val rawFromItem = item.extractedText?.takeIf { it.isNotBlank() }
+            val rawFromFile = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
+                ?.let { WebLinkParser.truncateAtBoundary(it) }
+                ?.takeIf { it.isNotBlank() }
+            val useFile = rawFromFile != null && (rawFromItem == null || rawFromFile.length > rawFromItem.length)
+            val raw = if (useFile) rawFromFile else rawFromItem.orEmpty()
+            val rows = if (!useFile && raw.contains(" | ")) {
                 DocumentPreviewParser.parseCsvOrTsv(raw, '|')
             } else {
                 DocumentPreviewParser.parseCsvOrTsv(raw, if (ext == "tsv") '\t' else ',')
@@ -96,11 +101,13 @@ actual suspend fun loadMediaPreview(item: Item): MediaPreviewData = withContext(
         }
 
         else -> {
-            val text = item.extractedText?.takeIf { it.isNotBlank() } ?: if (exists) {
+            val fileText = if (exists) {
                 NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
+                    ?.let { WebLinkParser.truncateAtBoundary(it) }
             } else {
                 null
             }
+            val text = item.extractedText?.takeIf { it.isNotBlank() } ?: fileText
             MediaPreviewData(
                 title = title,
                 subtitle = subtitle,

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -391,14 +393,37 @@ fun MediaPreviewContent(
                             }
                         }
 
-                        SelectionContainer {
-                            Text(
-                                text = rawOriginalText.orEmpty(),
-                                style = TangleTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                color = TangleTheme.colors.ink
-                            )
+                        val originalText = rawOriginalText.orEmpty()
+                        if (originalText.length <= 4_000) {
+                            SelectionContainer {
+                                Text(
+                                    text = originalText,
+                                    style = TangleTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace
+                                    ),
+                                    color = TangleTheme.colors.ink
+                                )
+                            }
+                        } else {
+                            val chunks = remember(originalText) { splitIntoDisplayChunks(originalText) }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 360.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(chunks) { chunk ->
+                                    SelectionContainer {
+                                        Text(
+                                            text = chunk,
+                                            style = TangleTheme.typography.bodySmall.copy(
+                                                fontFamily = FontFamily.Monospace
+                                            ),
+                                            color = TangleTheme.colors.ink
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -422,58 +447,87 @@ fun MediaPreviewContent(
     }
 }
 
+private fun splitIntoDisplayChunks(text: String, targetChunkSize: Int = 2_000): List<String> {
+    if (text.length <= targetChunkSize) return listOf(text)
+    val chunks = mutableListOf<String>()
+    var start = 0
+    while (start < text.length) {
+        val tentativeEnd = (start + targetChunkSize).coerceAtMost(text.length)
+        if (tentativeEnd >= text.length) {
+            chunks.add(text.substring(start))
+            break
+        }
+        val newlineIdx = text.lastIndexOf('\n', startIndex = tentativeEnd)
+        val splitEnd = if (newlineIdx > start + (targetChunkSize / 2)) newlineIdx + 1 else tentativeEnd
+        chunks.add(text.substring(start, splitEnd).trimEnd('\n'))
+        start = splitEnd
+    }
+    return chunks
+}
+
 @Composable
 private fun ReadOnlyTablePreview(rows: List<List<String>>) {
     val colCount = rows.maxOfOrNull { it.size } ?: 0
     if (colCount == 0) return
 
+    val displayRows = remember(rows) { rows.take(60) }
     val borderColor = TangleTheme.colors.hairline
     val headerBg = TangleTheme.colors.surfaceSunken
     val zebraBg = TangleTheme.colors.surfaceSunken.copy(alpha = 0.45f)
     val defaultBg = TangleTheme.colors.surface
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-    ) {
-        rows.forEachIndexed { rowIdx, row ->
-            val isHeader = rowIdx == 0
-            Row(
-                modifier = Modifier.background(
-                    when {
-                        isHeader -> headerBg
-                        rowIdx % 2 == 1 -> zebraBg
-                        else -> defaultBg
-                    }
-                )
-            ) {
-                for (colIdx in 0 until colCount) {
-                    val cellValue = row.getOrNull(colIdx).orEmpty()
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 110.dp, max = 240.dp)
-                            .border(0.5.dp, borderColor)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = cellValue,
-                                style = if (isHeader) {
-                                    TangleTheme.typography.label.copy(fontWeight = FontWeight.Bold)
-                                } else {
-                                    TangleTheme.typography.bodySmall
-                                },
-                                color = TangleTheme.colors.ink,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+        ) {
+            displayRows.forEachIndexed { rowIdx, row ->
+                val isHeader = rowIdx == 0
+                Row(
+                    modifier = Modifier.background(
+                        when {
+                            isHeader -> headerBg
+                            rowIdx % 2 == 1 -> zebraBg
+                            else -> defaultBg
+                        }
+                    )
+                ) {
+                    for (colIdx in 0 until colCount) {
+                        val cellValue = row.getOrNull(colIdx).orEmpty()
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = 110.dp, max = 240.dp)
+                                .border(0.5.dp, borderColor)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = cellValue,
+                                    style = if (isHeader) {
+                                        TangleTheme.typography.label.copy(fontWeight = FontWeight.Bold)
+                                    } else {
+                                        TangleTheme.typography.bodySmall
+                                    },
+                                    color = TangleTheme.colors.ink,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        if (rows.size > 60) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Showing first 60 of ${rows.size} rows • Tap See Original for full data",
+                style = TangleTheme.typography.caption,
+                color = TangleTheme.colors.ink2
+            )
         }
     }
 }

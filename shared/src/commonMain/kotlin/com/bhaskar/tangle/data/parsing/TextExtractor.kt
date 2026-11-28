@@ -30,12 +30,13 @@ class TextExtractor(
         ) {
             val delimiter = if (lowerPath.endsWith(".tsv")) '\t' else ','
             val rows = DocumentPreviewParser.parseCsvOrTsv(
-                text = rawText.take(64_000),
+                text = rawText.take(WebLinkParser.MAX_READABLE_CHARS),
                 delimiter = delimiter,
-                maxRows = 30,
-                maxCols = 8
+                maxRows = 200,
+                maxCols = 24
             )
-            val formatted = DocumentPreviewParser.formatTableAsText(rows).ifBlank { rawText.take(4000) }
+            val formatted = DocumentPreviewParser.formatTableAsText(rows)
+                .ifBlank { WebLinkParser.truncateAtBoundary(rawText) }
             val signals = extractSignalsFromText(formatted)
             return@withContext ExtractedContent(formatted, signals, null)
         }

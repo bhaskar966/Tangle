@@ -69,7 +69,7 @@ object WebLinkParser {
     internal const val RAW_XLSX_MARKER = "__TANGLE_XLSX__\n"
     internal const val RAW_CSV_MARKER = "__TANGLE_CSV__\n"
     internal const val RAW_IMAGE_MARKER = "__TANGLE_IMAGE__\n"
-    private const val MAX_READABLE_CHARS = 4000
+    internal const val MAX_READABLE_CHARS = 250_000
 
     private val URL_REGEX = Regex("""(?:https?://|www\.)[^\s<>"]+""", RegexOption.IGNORE_CASE)
     private val HORIZONTAL_WHITESPACE_REGEX = Regex("""[ \t\r\u00A0]+""")
@@ -78,7 +78,7 @@ object WebLinkParser {
     private val NON_CONTENT_SELECTOR =
         "script, style, svg, noscript, template, iframe, nav, footer, aside, form, button, select, option, canvas, dialog, menu"
     private val BLOCK_TEXT_SELECTOR =
-        "h1, h2, h3, h4, p, li, blockquote, pre, tr, dd, dt, div.comment, div.subreddit, article, [itemprop=description], [itemprop=articleBody]"
+        "h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, tr, dd, dt, figcaption, div.comment, div.subreddit, article, [itemprop=description], [itemprop=articleBody]"
 
     private val GENERIC_SHELL_TITLES = setOf(
         "reddit",
@@ -335,7 +335,7 @@ object WebLinkParser {
             else -> candidateHeading
         }
 
-        val bodyText = cleanLines.joinToString("\n").take(MAX_READABLE_CHARS)
+        val bodyText = truncateAtBoundary(cleanLines.joinToString("\n"))
         val summaryLines = cleanLines
             .filter { line ->
                 line.length >= 25 &&
@@ -366,7 +366,7 @@ object WebLinkParser {
         val fileName = decodedPath.substringAfterLast('/').ifBlank { "dataset.$defaultExt" }
         val domain = extractDomain(url).ifBlank { "web" }
 
-        val cleanCsv = if (rawCsvText.length >= 16_000 && !rawCsvText.endsWith('\n') && rawCsvText.count { it == '\n' } >= 3) {
+        val cleanCsv = if (rawCsvText.length >= 64_000 && !rawCsvText.endsWith('\n') && rawCsvText.count { it == '\n' } >= 3) {
             rawCsvText.substringBeforeLast('\n')
         } else {
             rawCsvText
@@ -382,8 +382,8 @@ object WebLinkParser {
         val rows = DocumentPreviewParser.parseCsvOrTsv(
             text = cleanCsv,
             delimiter = delimiter,
-            maxRows = 25,
-            maxCols = 8
+            maxRows = 200,
+            maxCols = 24
         )
         if (rows.isEmpty()) {
             return buildFallbackFromUrl(url)
@@ -426,7 +426,7 @@ object WebLinkParser {
             }
         }
 
-        val formattedTable = DocumentPreviewParser.formatTableAsText(rows)
+        val formattedTable = truncateAtBoundary(DocumentPreviewParser.formatTableAsText(rows))
 
         return ParsedWebPage(
             url = url,
@@ -583,7 +583,7 @@ object WebLinkParser {
                 jsonLdBody.isNotBlank() -> listOf(bodyExtract, jsonLdBody).filter { it.isNotBlank() }.joinToString("\n\n")
                 bodyExtract.isNotBlank() && bodyExtract.lowercase() !in GENERIC_SHELL_TITLES -> bodyExtract
                 else -> cleanDescription ?: fallback.readableText
-            }.take(MAX_READABLE_CHARS)
+            }.let { truncateAtBoundary(it) }
 
             val summary = buildSummaryText(cleanDescription, readableText, rawTitle)
 
@@ -650,11 +650,12 @@ object WebLinkParser {
         // Generalized Readability container selection:
         // Score semantic containers by non-link text volume + paragraph count so <main> wrapping
         // both <article> and sibling <section class="comments"> wins over an isolated <article>.
+        val articleElements = body.select("article")
         val semanticCandidates = listOfNotNull(
             body.selectFirst("main"),
             body.selectFirst("[role=main]"),
             body.selectFirst("[itemprop=articleBody]"),
-            body.selectFirst("article")
+            articleElements.singleOrNull()
         ).distinct()
         val bestRoot = semanticCandidates
             .filter { it.text().trim().length >= 80 }
@@ -674,8 +675,8 @@ object WebLinkParser {
         if (blockElements.isNotEmpty()) {
             for (el in blockElements) {
                 // Avoid duplicating parent container text when child <p> or <li> elements exist inside it
-                if (el.select("p, li, h1, h2, h3, h4, blockquote, div").isNotEmpty() &&
-                    el.tagName() !in setOf("p", "li", "h1", "h2", "h3", "h4", "blockquote")
+                if (el.select("p, li, h1, h2, h3, h4, h5, h6, blockquote, div").isNotEmpty() &&
+                    el.tagName() !in setOf("p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "figcaption")
                 ) {
                     continue
                 }
@@ -696,7 +697,7 @@ object WebLinkParser {
             if (fullRootText.length > assembled.length) fullRootText else assembled
         }
 
-        return MULTI_NEWLINE_REGEX.replace(finalBody, "\n\n").trim().take(MAX_READABLE_CHARS)
+        return truncateAtBoundary(MULTI_NEWLINE_REGEX.replace(finalBody, "\n\n").trim())
     }
 
     private fun extractFormattedElementText(element: Element): String {
@@ -914,7 +915,7 @@ object WebLinkParser {
                         ?.takeIf { it.isNotBlank() && it != "[deleted]" && it != "[removed]" }
                         ?: continue
                     topComments.add("u/$cAuthor: $cBody")
-                    if (topComments.size >= 4) break
+                    if (topComments.size >= 15) break
                 }
             }
         }
@@ -942,7 +943,7 @@ object WebLinkParser {
                 append("\n\nTop Comments:\n")
                 append(topComments.joinToString("\n\n"))
             }
-        }.trim().take(MAX_READABLE_CHARS)
+        }.trim().let { truncateAtBoundary(it) }
 
         val summary = buildSummaryText(description, readableBody, rawTitle)
 
@@ -1164,6 +1165,21 @@ object WebLinkParser {
             thumbnailUrl = thumbnailUrl,
             userNote = userNote
         )
+    }
+
+    internal fun truncateAtBoundary(text: String, maxChars: Int = MAX_READABLE_CHARS): String {
+        if (maxChars <= 0) return ""
+        if (text.length <= maxChars) return text
+        val searchStart = (maxChars - 500).coerceAtLeast(0)
+        val lastNewline = text.lastIndexOf('\n', startIndex = maxChars - 1)
+        val cutIdx = if (lastNewline >= searchStart) {
+            lastNewline
+        } else {
+            val lastSpace = text.lastIndexOf(' ', startIndex = maxChars - 1)
+            if (lastSpace >= searchStart) lastSpace else maxChars
+        }
+        val sliced = text.substring(0, cutIdx).trimEnd()
+        return "$sliced\n\n[Content truncated at $maxChars characters]"
     }
 
     internal fun shortenWebHeadline(raw: String, maxChars: Int = 78): String {
