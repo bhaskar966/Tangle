@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -120,6 +121,7 @@ fun SpaceDetailScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
                             .background(pigment.fill)
+                            .statusBarsPadding()
                             .padding(horizontal = TangleTheme.dimens.spacing.lg, vertical = TangleTheme.dimens.spacing.md)
                     ) {
                         Column(

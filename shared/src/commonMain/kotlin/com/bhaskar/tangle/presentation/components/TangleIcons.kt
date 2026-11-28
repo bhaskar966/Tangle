@@ -29,22 +29,22 @@ object TangleIcons {
             strokeLineJoin = StrokeJoin.Round
         ) {
             moveTo(22f, 12f)
-            horizontalLineTo(18f)
-            lineTo(16f, 15f)
-            horizontalLineTo(8f)
-            lineTo(6f, 12f)
+            horizontalLineTo(16f)
+            lineTo(14.5f, 15f)
+            horizontalLineTo(9.5f)
+            lineTo(8f, 12f)
             horizontalLineTo(2f)
             moveTo(5.45f, 5.11f)
             lineTo(2f, 12f)
             verticalLineTo(18f)
-            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 4f, 20f)
-            horizontalLineTo(20f)
-            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 22f, 18f)
+            arcTo(2.25f, 2.25f, 0f, isMoreThanHalf = false, isPositiveArc = false, 4.25f, 20.25f)
+            horizontalLineTo(19.75f)
+            arcTo(2.25f, 2.25f, 0f, isMoreThanHalf = false, isPositiveArc = false, 22f, 18f)
             verticalLineTo(12f)
             lineTo(18.55f, 5.11f)
-            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 16.76f, 4f)
-            horizontalLineTo(7.24f)
-            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 5.45f, 5.11f)
+            arcTo(2.25f, 2.25f, 0f, isMoreThanHalf = false, isPositiveArc = false, 16.54f, 3.85f)
+            horizontalLineTo(7.46f)
+            arcTo(2.25f, 2.25f, 0f, isMoreThanHalf = false, isPositiveArc = false, 5.45f, 5.11f)
             close()
         }.build()
     }
@@ -314,12 +314,44 @@ object TangleIcons {
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
-            moveTo(11f, 11f)
-            arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 11f, 3f)
-            arcTo(8f, 8f, 0f, isMoreThanHalf = false, isPositiveArc = false, 11f, 19f)
-            arcTo(8f, 8f, 0f, isMoreThanHalf = false, isPositiveArc = false, 11f, 3f)
-            moveTo(21f, 21f)
-            lineTo(16.65f, 16.65f)
+            moveTo(10.5f, 3.5f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = false, 10.5f, 17.5f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = false, 10.5f, 3.5f)
+            close()
+            moveTo(20.5f, 20.5f)
+            lineTo(15.45f, 15.45f)
+        }.build()
+    }
+
+    val SparkleChat: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "SparkleChat",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(21f, 14f)
+            arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 18.5f, 16.5f)
+            horizontalLineTo(7.5f)
+            lineTo(3.5f, 20.5f)
+            verticalLineTo(5.5f)
+            arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 6f, 3f)
+            horizontalLineTo(18.5f)
+            arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 21f, 5.5f)
+            close()
+            moveTo(12.25f, 6.25f)
+            quadTo(12.25f, 9.75f, 15.75f, 9.75f)
+            quadTo(12.25f, 9.75f, 12.25f, 13.25f)
+            quadTo(12.25f, 9.75f, 8.75f, 9.75f)
+            quadTo(12.25f, 9.75f, 12.25f, 6.25f)
+            close()
         }.build()
     }
 
@@ -337,26 +369,21 @@ object TangleIcons {
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
-            moveTo(3f, 3f)
-            horizontalLineTo(10f)
-            verticalLineTo(10f)
-            horizontalLineTo(3f)
-            close()
-            moveTo(14f, 3f)
-            horizontalLineTo(21f)
-            verticalLineTo(10f)
-            horizontalLineTo(14f)
-            close()
-            moveTo(14f, 14f)
-            horizontalLineTo(21f)
-            verticalLineTo(21f)
-            horizontalLineTo(14f)
-            close()
-            moveTo(3f, 14f)
-            horizontalLineTo(10f)
-            verticalLineTo(21f)
-            horizontalLineTo(3f)
-            close()
+            val tiles = listOf(3f to 3f, 14f to 3f, 3f to 14f, 14f to 14f)
+            val size = 7f
+            val r = 1.75f
+            for ((x, y) in tiles) {
+                moveTo(x + r, y)
+                horizontalLineTo(x + size - r)
+                arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x + size, y + r)
+                verticalLineTo(y + size - r)
+                arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x + size - r, y + size)
+                horizontalLineTo(x + r)
+                arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x, y + size - r)
+                verticalLineTo(y + r)
+                arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x + r, y)
+                close()
+            }
         }.build()
     }
 

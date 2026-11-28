@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,9 +22,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,12 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_NAME
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.Space
@@ -54,8 +57,28 @@ import com.bhaskar.tangle.presentation.preview.MediaPreviewDialog
 import com.bhaskar.tangle.presentation.theme.InkOnFill
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.presentation.util.createClipEntry
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.chat_ask_about_format
+import tangle.shared.generated.resources.chat_ask_about_input_format
+import tangle.shared.generated.resources.chat_ask_across_format
+import tangle.shared.generated.resources.chat_ask_across_input_format
+import tangle.shared.generated.resources.chat_copy_response
+import tangle.shared.generated.resources.chat_desc_global
+import tangle.shared.generated.resources.chat_desc_space
+import tangle.shared.generated.resources.chat_grounded_trace_format
+import tangle.shared.generated.resources.chat_referenced_memories
+import tangle.shared.generated.resources.chat_saved_memory
+import tangle.shared.generated.resources.chat_starter_action_items
+import tangle.shared.generated.resources.chat_starter_active_notes
+import tangle.shared.generated.resources.chat_starter_dates_numbers
+import tangle.shared.generated.resources.chat_starter_flights
+import tangle.shared.generated.resources.chat_starter_receipts
+import tangle.shared.generated.resources.chat_starter_summarize
+import tangle.shared.generated.resources.chat_synthesizing
 
 /**
  * Ask: Scoped & Global Chat Screen:
@@ -80,6 +103,8 @@ fun ChatScreen(
     var previewItem by remember { mutableStateOf<Item?>(null) }
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     LaunchedEffect(state.initialPrompt) {
         state.initialPrompt?.let { prompt ->
@@ -89,21 +114,40 @@ fun ChatScreen(
         }
     }
 
-    Box(
+    LaunchedEffect(
+        state.messages.size,
+        state.messages.lastOrNull()?.id,
+        state.messages.lastOrNull()?.text?.length ?: 0,
+        state.isThinking,
+        isImeVisible
+    ) {
+        if (state.messages.isNotEmpty() || state.isThinking) {
+            val targetIndex = (state.messages.size + (if (state.isThinking) 1 else 0) - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(TangleTheme.colors.canvas)
+            .imePadding()
     ) {
-        if (state.messages.isEmpty() && !state.isThinking) {
-            // --- EMPTY STATE QUICK-STARTERS ---
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = TangleTheme.dimens.spacing.xl)
-                    .padding(bottom = 120.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (state.messages.isEmpty() && !state.isThinking) {
+                // --- EMPTY STATE QUICK-STARTERS ---
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = TangleTheme.dimens.spacing.xl, vertical = TangleTheme.dimens.spacing.lg),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 DotField(
                     itemCount = 8,
                     cols = 8,
@@ -160,7 +204,7 @@ fun ChatScreen(
                                 .clickable {
                                     onIntent(ChatIntent.SendMessage(prompt))
                                 }
-                                .padding(horizontal = TangleTheme.dimens.spacing.md, vertical = 14.dp)
+                                .padding(TangleTheme.dimens.spacing.mdXl)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -185,45 +229,13 @@ fun ChatScreen(
         } else {
             // --- CONVERSATION STREAM ---
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = TangleTheme.dimens.spacing.lg),
-                contentPadding = PaddingValues(top = TangleTheme.dimens.spacing.md, bottom = 140.dp),
+                contentPadding = PaddingValues(top = TangleTheme.dimens.spacing.md, bottom = TangleTheme.dimens.spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Top header with Clear Chat action
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (state.isGlobalChat) "All Memories (Global AI)" else spaceName,
-                            style = TangleTheme.typography.title,
-                            color = TangleTheme.colors.ink
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(TangleTheme.colors.surface)
-                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
-                                .clickable { onIntent(ChatIntent.ClearChat) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Clear Chat",
-                                style = TangleTheme.typography.caption,
-                                color = TangleTheme.colors.ink2
-                            )
-                        }
-                    }
-                }
-
                 items(state.messages) { message ->
                     if (message.isFromUser) {
                         // User message: Right-aligned pill in Space pigment fill (InkOnFill text)
@@ -366,6 +378,7 @@ fun ChatScreen(
                 }
             }
         }
+        }
 
         // --- PERSISTENT AURORA ASK BAR ANCHORED AT BOTTOM ---
         AskBar(
@@ -383,8 +396,7 @@ fun ChatScreen(
                 stringResource(Res.string.chat_ask_about_input_format, spaceName)
             },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+                .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.sm)
         )
     }
 

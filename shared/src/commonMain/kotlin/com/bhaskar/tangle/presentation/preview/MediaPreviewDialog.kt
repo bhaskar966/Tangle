@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +32,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +55,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.platform.MediaPreviewData
+import com.bhaskar.tangle.domain.platform.ThumbnailBitmapCache
 import com.bhaskar.tangle.domain.platform.decodeImageBitmap
 import com.bhaskar.tangle.domain.platform.loadMediaPreview
+import com.bhaskar.tangle.domain.platform.thumbnailCacheKeyForItem
 import com.bhaskar.tangle.presentation.components.DotPulse
 import com.bhaskar.tangle.presentation.components.TangleIcons
 import com.bhaskar.tangle.presentation.theme.TangleTheme
@@ -64,6 +66,7 @@ import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.presentation.util.createClipEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -87,27 +90,50 @@ fun MediaPreviewSheet(
     modifier: Modifier = Modifier
 ) {
     var preview by remember(item.id) { mutableStateOf<MediaPreviewData?>(null) }
+    var preDecodedBitmap by remember(item.id) {
+        mutableStateOf(ThumbnailBitmapCache.get(thumbnailCacheKeyForItem(item)))
+    }
+    var showLoadingFallback by remember(item.id) { mutableStateOf(false) }
 
-    LaunchedEffect(item.id, item.rawStoragePath, item.extractedText) {
-        preview = withContext(Dispatchers.IO) {
-            loadMediaPreview(item)
+    LaunchedEffect(item.id) {
+        delay(150L)
+        if (preview == null) {
+            showLoadingFallback = true
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = TangleTheme.colors.surface,
-        contentColor = TangleTheme.colors.ink,
-        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
-        modifier = modifier
-    ) {
-        MediaPreviewContent(
-            preview = preview,
-            fallbackContentType = item.contentType.name,
-            onDismiss = onDismiss
-        )
+    LaunchedEffect(item.id, item.rawStoragePath, item.extractedText) {
+        val loaded = withContext(Dispatchers.IO) {
+            loadMediaPreview(item)
+        }
+        val decoded = preDecodedBitmap ?: loaded.imageBytes?.let { bytes ->
+            withContext(Dispatchers.Default) {
+                decodeImageBitmap(bytes)
+            }
+        }
+        preDecodedBitmap = decoded
+        preview = loaded
+    }
+
+    if (preview != null || showLoadingFallback) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = TangleTheme.colors.surface,
+            contentColor = TangleTheme.colors.ink,
+            scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
+            modifier = modifier
+        ) {
+            MediaPreviewContent(
+                preview = preview,
+                preDecodedBitmap = preDecodedBitmap,
+                fallbackContentType = item.contentType.name,
+                onDismiss = onDismiss
+            )
+        }
     }
 }
 
@@ -130,7 +156,8 @@ fun MediaPreviewContent(
     preview: MediaPreviewData?,
     fallbackContentType: String = "DOCUMENT",
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    preDecodedBitmap: ImageBitmap? = null
 ) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
@@ -142,7 +169,6 @@ fun MediaPreviewContent(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = TangleTheme.dimens.spacing.xl)
-            .navigationBarsPadding()
             .padding(bottom = TangleTheme.dimens.spacing.xl)
     ) {
         // --- HEADER ---
@@ -189,10 +215,14 @@ fun MediaPreviewContent(
                 DotPulse(modifier = Modifier.size(36.dp))
             }
         } else {
-            var bitmap by remember(current.imageBytes) { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(current.imageBytes) {
-                bitmap = withContext(Dispatchers.Default) {
-                    current.imageBytes?.let { decodeImageBitmap(it) }
+            var bitmap by remember(current.imageBytes, preDecodedBitmap) {
+                mutableStateOf(preDecodedBitmap)
+            }
+            LaunchedEffect(current.imageBytes, preDecodedBitmap) {
+                if (bitmap == null && current.imageBytes != null) {
+                    bitmap = withContext(Dispatchers.Default) {
+                        decodeImageBitmap(current.imageBytes)
+                    }
                 }
             }
             val loadedBitmap = bitmap

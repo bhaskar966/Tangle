@@ -60,4 +60,23 @@ class TopLevelBackStackTest {
         assertEquals(Screen.Search, stack.currentKey)
         assertFalse(stack.canGoBack)
     }
+
+    @Test
+    fun entryProviderPropagatesTransitionMetadata() {
+        val customMeta = metadata {
+            put(NavDisplayTransitions.TransitionKey, "popup")
+            put(NavDisplayTransitions.PopTransitionKey, "popdown")
+        }
+        val provider = entryProvider<Screen> {
+            entry<Screen.Inbox> {}
+            entry<Screen.SpaceDetail>(metadata = customMeta) {}
+        }
+
+        val inboxEntry = provider(Screen.Inbox)
+        val detailEntry = provider(Screen.SpaceDetail(SpaceId("s1")))
+
+        assertTrue(inboxEntry.metadata.isEmpty())
+        assertEquals("popup", detailEntry.metadata[NavDisplayTransitions.TransitionKey])
+        assertEquals("popdown", detailEntry.metadata[NavDisplayTransitions.PopTransitionKey])
+    }
 }

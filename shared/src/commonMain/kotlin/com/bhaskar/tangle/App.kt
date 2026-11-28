@@ -1,8 +1,29 @@
 package com.bhaskar.tangle
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -14,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -21,18 +43,23 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_ID
 import com.bhaskar.tangle.domain.model.GLOBAL_SPACE_NAME
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.navigation.NavDisplay
+import com.bhaskar.tangle.navigation.NavDisplayTransitions
+import com.bhaskar.tangle.navigation.NavEntry
 import com.bhaskar.tangle.navigation.PlatformBackHandler
 import com.bhaskar.tangle.navigation.TopLevelBackStack
 import com.bhaskar.tangle.navigation.entryProvider
+import com.bhaskar.tangle.navigation.metadata
 import com.bhaskar.tangle.presentation.app.AppIntent
 import com.bhaskar.tangle.presentation.app.AppState
 import com.bhaskar.tangle.presentation.app.AppViewModel
+import com.bhaskar.tangle.presentation.chat.ChatIntent
 import com.bhaskar.tangle.presentation.chat.ChatScreen
 import com.bhaskar.tangle.presentation.chat.ChatViewModel
 import com.bhaskar.tangle.presentation.clusterexplain.ClusterExplainSheet
@@ -55,6 +82,7 @@ import com.bhaskar.tangle.presentation.spaces.SpacesScreen
 import com.bhaskar.tangle.presentation.spaces.SpacesViewModel
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
@@ -100,16 +128,17 @@ fun App(onPickFile: (() -> Unit)? = null) {
         val currentKey = navBackStack.currentKey
         val isTopLevel = currentKey is Screen.Inbox ||
             currentKey is Screen.Spaces ||
-            currentKey is Screen.Search ||
-            (currentKey is Screen.Chat && currentKey.spaceId.value == GLOBAL_SPACE_ID)
+            currentKey is Screen.Search
 
         Scaffold(
-            containerColor = TangleTheme.colors.background
+            containerColor = TangleTheme.colors.background,
+            contentWindowInsets = WindowInsets.navigationBars
         ) { paddingValues ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
                     .handlePasteShortcut { appViewModel.handleClipboardShortcutPaste() }
             ) {
                 AppNavHost(
@@ -138,7 +167,7 @@ fun App(onPickFile: (() -> Unit)? = null) {
                                 TangleDestination.INBOX -> navBackStack.addTopLevel(Screen.Inbox)
                                 TangleDestination.SPACES -> navBackStack.addTopLevel(Screen.Spaces)
                                 TangleDestination.SEARCH -> navBackStack.addTopLevel(Screen.Search)
-                                TangleDestination.ASK_AI -> navBackStack.addTopLevel(Screen.Chat(SpaceId(GLOBAL_SPACE_ID)))
+                                TangleDestination.ASK_AI -> navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID)))
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -150,7 +179,7 @@ fun App(onPickFile: (() -> Unit)? = null) {
                     visible = appState.toastMessage != null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 96.dp)
+                        .padding(bottom = 116.dp)
                 )
             }
         }
@@ -160,6 +189,59 @@ fun App(onPickFile: (() -> Unit)? = null) {
             appState = appState
         )
     }
+}
+
+private fun bottomTabIndex(screen: Screen): Int? = when (screen) {
+    Screen.Inbox -> 0
+    Screen.Search -> 1
+    Screen.Spaces -> 2
+    else -> null
+}
+
+private fun horizontalTabTransition(forwardRight: Boolean): ContentTransform {
+    val spec = tween<IntOffset>(260, easing = FastOutSlowInEasing)
+    val fadeSpec = tween<Float>(220, easing = FastOutSlowInEasing)
+    return if (forwardRight) {
+        (slideInHorizontally(initialOffsetX = { it / 2 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
+            (slideOutHorizontally(targetOffsetX = { -it / 2 }, animationSpec = spec) + fadeOut(fadeSpec))
+    } else {
+        (slideInHorizontally(initialOffsetX = { -it / 2 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
+            (slideOutHorizontally(targetOffsetX = { it / 2 }, animationSpec = spec) + fadeOut(fadeSpec))
+    }
+}
+
+private fun verticalPopupTransitionSpec(): AnimatedContentTransitionScope<NavEntry<Screen>>.() -> ContentTransform = {
+    ContentTransform(
+        targetContentEnter = slideInVertically(
+            initialOffsetY = { it / 2 },
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
+        ) + scaleIn(
+            initialScale = 0.96f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(220)),
+        initialContentExit = scaleOut(
+            targetScale = 0.96f,
+            animationSpec = tween(240, easing = FastOutSlowInEasing)
+        ) + fadeOut(targetAlpha = 0.85f, animationSpec = tween(200)),
+        targetContentZIndex = 1f
+    )
+}
+
+private fun verticalPopdownTransitionSpec(): AnimatedContentTransitionScope<NavEntry<Screen>>.() -> ContentTransform = {
+    ContentTransform(
+        targetContentEnter = scaleIn(
+            initialScale = 0.96f,
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
+        ) + fadeIn(initialAlpha = 0.85f, animationSpec = tween(220)),
+        initialContentExit = slideOutVertically(
+            targetOffsetY = { it / 2 },
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
+        ) + scaleOut(
+            targetScale = 0.96f,
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(200)),
+        targetContentZIndex = -1f
+    )
 }
 
 @Composable
@@ -173,9 +255,34 @@ private fun AppNavHost(
     appState: AppState,
     effectiveOnPickFile: () -> Unit
 ) {
+    val verticalSheetMetadata = remember {
+        metadata {
+            put(NavDisplayTransitions.TransitionKey, verticalPopupTransitionSpec())
+            put(NavDisplayTransitions.PopTransitionKey, verticalPopdownTransitionSpec())
+        }
+    }
+
     NavDisplay(
         backStack = navBackStack.backStack,
         onBack = { navBackStack.removeLast() },
+        transitionSpec = {
+            val initialIdx = bottomTabIndex(initialState.key)
+            val targetIdx = bottomTabIndex(targetState.key)
+            if (initialIdx != null && targetIdx != null && initialIdx != targetIdx) {
+                horizontalTabTransition(forwardRight = targetIdx > initialIdx)
+            } else {
+                horizontalTabTransition(forwardRight = true)
+            }
+        },
+        popTransitionSpec = {
+            val initialIdx = bottomTabIndex(initialState.key)
+            val targetIdx = bottomTabIndex(targetState.key)
+            if (initialIdx != null && targetIdx != null && initialIdx != targetIdx) {
+                horizontalTabTransition(forwardRight = targetIdx > initialIdx)
+            } else {
+                horizontalTabTransition(forwardRight = false)
+            }
+        },
         entryProvider = entryProvider {
             entry<Screen.Inbox> {
                 val state by inboxViewModel.state.collectAsState()
@@ -194,7 +301,7 @@ private fun AppNavHost(
                     onAskAI = { query ->
                         navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query))
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().statusBarsPadding()
                 )
             }
             entry<Screen.Spaces> {
@@ -210,7 +317,7 @@ private fun AppNavHost(
                     },
                     onOpenModelDownload = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
                     onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().statusBarsPadding()
                 )
             }
             entry<Screen.Search> {
@@ -237,10 +344,10 @@ private fun AppNavHost(
                     onShowToast = { msg -> appViewModel.handleIntent(AppIntent.ShowToast(msg)) },
                     stagedDraftText = appState.stagedClipboardText,
                     onClearStagedDraft = { appViewModel.handleIntent(AppIntent.ClearStagedClipboardText) },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().statusBarsPadding()
                 )
             }
-            entry<Screen.SpaceDetail> { screen ->
+            entry<Screen.SpaceDetail>(metadata = verticalSheetMetadata) { screen ->
                 val viewModel = koinViewModel<SpaceDetailViewModel>(
                     key = screen.spaceId.value
                 ) { parametersOf(screen.spaceId) }
@@ -257,7 +364,7 @@ private fun AppNavHost(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.Chat> { screen ->
+            entry<Screen.Chat>(metadata = verticalSheetMetadata) { screen ->
                 val isGlobal = screen.spaceId.value == GLOBAL_SPACE_ID
                 val viewModel = if (isGlobal) {
                     globalChatViewModel
@@ -292,8 +399,30 @@ private fun AppNavHost(
                                     CircleIconButton(
                                         icon = TangleIcons.ArrowLeft,
                                         contentDescription = stringResource(Res.string.btn_back),
-                                        onClick = { navBackStack.removeLast() }
+                                        onClick = { navBackStack.removeLast() },
+                                        modifier = Modifier
+                                            .padding(horizontal = TangleTheme.dimens.spacing.lg)
                                     )
+                                }
+                            },
+                            actions = {
+                                if (state.messages.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(end = TangleTheme.dimens.spacing.lg)
+                                            .clip(CircleShape)
+                                            .background(TangleTheme.colors.surfaceSunken)
+                                            .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                                            .clickable { viewModel.handleIntent(ChatIntent.ClearChat) }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Clear Chat",
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.ink2
+                                        )
+                                    }
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
@@ -315,7 +444,9 @@ private fun AppNavHost(
                         onSpaceClick = { spaceId ->
                             navBackStack.add(Screen.SpaceDetail(spaceId))
                         },
-                        modifier = Modifier.padding(chatPadding)
+                        modifier = Modifier
+                            .padding(chatPadding)
+                            .consumeWindowInsets(chatPadding)
                     )
                 }
             }
