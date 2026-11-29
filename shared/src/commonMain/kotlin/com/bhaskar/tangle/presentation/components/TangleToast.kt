@@ -17,14 +17,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 
 /**
  * Tangle Toast:
- * - 48 dp capsule, solid ink fill with onInk text
- * - One of only two ink-filled surfaces in the app (transient feedback, not an action)
+ * - 44 dp capsule, solid ink fill with onInk text and crisp floating shadow
  */
 @Composable
 fun TangleToast(
@@ -34,6 +35,8 @@ fun TangleToast(
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null
 ) {
+    val shadowColor = if (TangleTheme.colors.isDark) Color.Black.copy(alpha = 0.5f) else Color(0x22141417)
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -42,10 +45,16 @@ fun TangleToast(
     ) {
         Row(
             modifier = Modifier
-                .height(48.dp)
+                .height(44.dp)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor
+                )
                 .clip(CircleShape)
                 .background(TangleTheme.colors.ink)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -59,8 +68,11 @@ fun TangleToast(
                 Text(
                     text = actionLabel,
                     style = TangleTheme.typography.label,
-                    color = TangleTheme.colors.onInk.copy(alpha = 0.8f),
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = onActionClick).padding(4.dp)
+                    color = TangleTheme.colors.onInk.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onActionClick)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
             }
         }

@@ -4,11 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,25 +26,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
@@ -56,25 +57,25 @@ import com.bhaskar.tangle.presentation.components.DotPulse
 import com.bhaskar.tangle.presentation.components.FragmentCard
 import com.bhaskar.tangle.presentation.components.ShortcutTicket
 import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.inbox.MoveOrSplitItemDialog
 import com.bhaskar.tangle.presentation.preview.MediaPreviewDialog
 import com.bhaskar.tangle.presentation.theme.InkOnFill
 import com.bhaskar.tangle.presentation.theme.InkOnFill2
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
-import com.bhaskar.tangle.presentation.inbox.MoveOrSplitItemDialog
-import androidx.compose.ui.graphics.Color
+import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.presentation.util.ShortcutActionHandler
 import com.bhaskar.tangle.presentation.util.createClipEntry
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.*
 import kotlin.time.Instant
 
 /**
  * Space Detail Screen: "The Page":
- * - Top page header in Space pigment fill (32 dp bottom radius)
- * - Title in display style, tight tracking
- * - Meta chips (Dates, Items, Amounts) derived from data
- * - Shortcuts: Perforated action tickets (ShortcutTicket)
- * - Items: 2-column masonry grid of FragmentCard extending seamlessly to bottom edge
+ * - Top page header in Space pigment fill (28 dp bottom radius) with integrated translucent controls
+ * - Clean vector meta chips (zero emojis)
+ * - Perforated ShortcutTickets & adaptive 2+ column FragmentCard grid with unified 20 dp gutters
  */
 @Composable
 fun SpaceDetailScreen(
@@ -87,48 +88,59 @@ fun SpaceDetailScreen(
     onIntent: (SpaceDetailIntent) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var previewTarget by remember { mutableStateOf<Item?>(null) }
-    var moveTarget by remember { mutableStateOf<Item?>(null) }
-    var deleteConfirmItem by remember { mutableStateOf<Item?>(null) }
+    val previewTarget = remember(state.previewTargetId, state.items) {
+        state.previewTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val moveTarget = remember(state.moveTargetId, state.items) {
+        state.moveTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val deleteConfirmItem = remember(state.deleteConfirmItemId, state.items) {
+        state.deleteConfirmItemId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
     val space = state.space
     val pigment = remember(space) { space?.let { SpacePigment.forSpace(it) } ?: SpacePigment.TANGERINE }
+    val gutter = TangleTheme.dimens.spacing.screenGutter
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(TangleTheme.colors.canvas)
     ) {
+        val columnCount = ((maxWidth - gutter * 2 + TangleTheme.dimens.spacing.gridGap) /
+            (164.dp + TangleTheme.dimens.spacing.gridGap)).toInt().coerceAtLeast(2)
+        val itemRows = remember(state.items, columnCount) { state.items.chunked(columnCount) }
+
         if (state.isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                DotPulse(modifier = Modifier.size(TangleTheme.dimens.component.buttonHeight))
+                DotPulse(modifier = Modifier.size(36.dp))
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 164.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
-                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                contentPadding = PaddingValues(bottom = 32.dp + navBottom),
+                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.gridGap),
+                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.gridGap)
             ) {
-                // 1. TOP HEADER SHEET (32 dp bottom radius, full pigment fill)
-                item(span = { GridItemSpan(2) }) {
+                // 1. TOP HEADER SHEET
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
                             .background(pigment.fill)
                             .statusBarsPadding()
-                            .padding(horizontal = TangleTheme.dimens.spacing.lg, vertical = TangleTheme.dimens.spacing.md)
+                            .padding(horizontal = gutter, vertical = 16.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // Navigation bar: Back and Scoped Chat buttons
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,22 +149,22 @@ fun SpaceDetailScreen(
                                 CircleIconButton(
                                     icon = TangleIcons.ArrowLeft,
                                     contentDescription = stringResource(Res.string.btn_back),
+                                    containerColor = InkOnFill.copy(alpha = 0.10f),
+                                    contentColor = InkOnFill,
+                                    borderColor = null,
                                     onClick = onBack
                                 )
 
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
-                                ) {
-                                    CircleIconButton(
-                                        icon = TangleIcons.MessageSquare,
-                                        contentDescription = stringResource(Res.string.space_detail_scoped_chat),
-                                        onClick = onChat
-                                    )
-                                }
+                                CircleIconButton(
+                                    icon = TangleIcons.Ask,
+                                    contentDescription = stringResource(Res.string.space_detail_scoped_chat),
+                                    containerColor = InkOnFill,
+                                    contentColor = pigment.fill,
+                                    borderColor = null,
+                                    onClick = onChat
+                                )
                             }
 
-                            // Space Title
                             Text(
                                 text = space?.name ?: stringResource(Res.string.spaces_title),
                                 style = TangleTheme.typography.display,
@@ -161,92 +173,68 @@ fun SpaceDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            // Meta Chips: derived from data
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Items count chip
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(InkOnFill.copy(alpha = 0.14f))
-                                        .padding(horizontal = TangleTheme.dimens.spacing.md, vertical = TangleTheme.dimens.spacing.xs)
-                                    ) {
-                                    Text(
-                                        text = stringResource(Res.string.space_detail_items_count_chip, state.items.size),
-                                        style = TangleTheme.typography.caption,
-                                        color = InkOnFill
-                                    )
-                                }
+                                SpaceMetaChip(
+                                    icon = TangleIcons.Grid,
+                                    label = stringResource(Res.string.space_detail_items_count_chip, state.items.size),
+                                    textColor = InkOnFill
+                                )
 
-                                // Detected amount chip if present in any item
                                 val totalAmountMatch = remember(state.items) {
                                     state.items.firstNotNullOfOrNull { it.detectedAmount }
                                 }
                                 if (totalAmountMatch != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(InkOnFill.copy(alpha = 0.14f))
-                                            .padding(horizontal = TangleTheme.dimens.spacing.md, vertical = TangleTheme.dimens.spacing.xs)
-                                    ) {
-                                        Text(
-                                            text = totalAmountMatch,
-                                            style = TangleTheme.typography.caption,
-                                            color = InkOnFill
-                                        )
-                                    }
-                                }
-
-                                // Date chip
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(InkOnFill.copy(alpha = 0.14f))
-                                        .padding(horizontal = TangleTheme.dimens.spacing.md, vertical = TangleTheme.dimens.spacing.xs)
-                                    ) {
-                                    Text(
-                                        text = stringResource(Res.string.space_detail_updated_recently),
-                                        style = TangleTheme.typography.caption,
-                                        color = InkOnFill2
+                                    SpaceMetaChip(
+                                        icon = TangleIcons.Receipt,
+                                        label = totalAmountMatch,
+                                        textColor = InkOnFill
                                     )
                                 }
+
+                                SpaceMetaChip(
+                                    icon = TangleIcons.Clock,
+                                    label = stringResource(Res.string.space_detail_updated_recently),
+                                    textColor = InkOnFill2
+                                )
                             }
 
-                            // 16x4 Dot Field for item count
                             DotField(
                                 itemCount = state.items.size,
-                                cols = 16,
+                                cols = 18,
                                 rows = 4,
-                                height = 36.dp,
+                                height = 34.dp,
                                 activeDotColor = InkOnFill,
-                                inactiveDotColor = InkOnFill.copy(alpha = 0.12f)
+                                inactiveDotColor = InkOnFill.copy(alpha = 0.16f)
                             )
                         }
                     }
                 }
 
-                // 2. SHORTCUTS SECTION (ShortcutTicket)
+                // 2. SHORTCUTS SECTION
                 if (state.suggestedActions.isNotEmpty() || state.isActionsLoading) {
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TangleTheme.dimens.spacing.lg, vertical = TangleTheme.dimens.spacing.sm),
+                                .padding(top = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = gutter),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
                                         text = stringResource(Res.string.shortcuts_title),
@@ -254,13 +242,13 @@ fun SpaceDetailScreen(
                                         color = TangleTheme.colors.ink
                                     )
                                     if (state.isActionsLoading) {
-                                        DotPulse(modifier = Modifier.size(TangleTheme.dimens.icon.sm))
+                                        DotPulse(modifier = Modifier.size(16.dp))
                                     }
                                 }
 
                                 TextButton(
                                     onClick = { onIntent(SpaceDetailIntent.RefreshActions) },
-                                    contentPadding = PaddingValues(horizontal = TangleTheme.dimens.spacing.sm, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = stringResource(Res.string.btn_refresh),
@@ -270,11 +258,11 @@ fun SpaceDetailScreen(
                                 }
                             }
 
-                            // Horizontal tickets row
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = gutter),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 state.suggestedActions.forEach { action ->
@@ -296,12 +284,12 @@ fun SpaceDetailScreen(
                     }
                 }
 
-                // 3. SECTION TITLE: ITEMS
-                item(span = { GridItemSpan(2) }) {
+                // 3. ITEMS SECTION HEADER
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = TangleTheme.dimens.spacing.lg, vertical = TangleTheme.dimens.spacing.sm),
+                            .padding(horizontal = gutter, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -313,13 +301,13 @@ fun SpaceDetailScreen(
                     }
                 }
 
-                // 4. CLUSTERED ITEMS GRID CARDS
+                // 4. ITEMS GRID
                 if (state.items.isEmpty()) {
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(40.dp),
+                                .padding(horizontal = gutter, vertical = 40.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -331,22 +319,34 @@ fun SpaceDetailScreen(
                     }
                 } else {
                     items(
-                        items = state.items,
-                        key = { it.id.value },
-                        contentType = { it.contentType }
-                    ) { item ->
-                        Box(modifier = Modifier.padding(horizontal = 4.dp)) {
-                            FragmentCard(
-                                item = item,
-                                spaceName = space?.name,
-                                pigment = pigment,
-                                onClick = { previewTarget = item },
-                                onLongClick = { onItemLongPress(item.id) },
-                                onWhyClick = { onItemLongPress(item.id) },
-                                onMoveToSpace = { moveTarget = item },
-                                onUncluster = { onItemUncluster(item.id) },
-                                onDelete = { deleteConfirmItem = item }
-                            )
+                        items = itemRows,
+                        key = { row -> row.first().id.value },
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) { rowItems ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = gutter),
+                            horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.gridGap)
+                        ) {
+                            rowItems.forEach { item ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    FragmentCard(
+                                        item = item,
+                                        spaceName = space?.name,
+                                        pigment = pigment,
+                                        onClick = { onIntent(SpaceDetailIntent.OpenPreview(item.id)) },
+                                        onLongClick = { onItemLongPress(item.id) },
+                                        onWhyClick = { onItemLongPress(item.id) },
+                                        onMoveToSpace = { onIntent(SpaceDetailIntent.OpenMoveDialog(item.id)) },
+                                        onUncluster = { onItemUncluster(item.id) },
+                                        onDelete = { onIntent(SpaceDetailIntent.RequestDeleteConfirm(item.id)) }
+                                    )
+                                }
+                            }
+                            repeat(columnCount - rowItems.size) {
+                                Box(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -354,11 +354,11 @@ fun SpaceDetailScreen(
         }
     }
 
-    // --- OVERLAYS: PREVIEWS & ACTIONS ---
+    // --- OVERLAYS ---
     previewTarget?.let { item ->
         MediaPreviewDialog(
             item = item,
-            onDismiss = { previewTarget = null }
+            onDismiss = { onIntent(SpaceDetailIntent.DismissPreview) }
         )
     }
 
@@ -366,25 +366,29 @@ fun SpaceDetailScreen(
         MoveOrSplitItemDialog(
             item = item,
             spaces = state.allSpaces,
-            onDismiss = { moveTarget = null },
+            newSpaceName = state.moveNewSpaceName,
+            onNewSpaceNameChange = { onIntent(SpaceDetailIntent.UpdateMoveNewSpaceName(it)) },
+            onDismiss = { onIntent(SpaceDetailIntent.DismissMoveDialog) },
             onMoveToSpace = { targetSpaceId ->
                 onIntent(SpaceDetailIntent.MoveItem(item.id, targetSpaceId))
-                moveTarget = null
+                onIntent(SpaceDetailIntent.DismissMoveDialog)
             },
             onSplitToNewSpace = { newSpaceName ->
                 onIntent(SpaceDetailIntent.CreateSpaceAndMove(item.id, newSpaceName))
-                moveTarget = null
+                onIntent(SpaceDetailIntent.DismissMoveDialog)
             }
         )
     }
 
     deleteConfirmItem?.let { item ->
         AlertDialog(
-            onDismissRequest = { deleteConfirmItem = null },
-            title = { Text("Delete Memory", style = TangleTheme.typography.title) },
+            onDismissRequest = { onIntent(SpaceDetailIntent.DismissDeleteConfirm) },
+            containerColor = TangleTheme.colors.surface,
+            shape = TangleTheme.shapes.card,
+            title = { Text("Delete item", style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
             text = {
                 Text(
-                    "Are you sure you want to permanently delete this item? This action cannot be undone.",
+                    "This removes the item permanently from your device.",
                     style = TangleTheme.typography.body,
                     color = TangleTheme.colors.ink2
                 )
@@ -393,7 +397,7 @@ fun SpaceDetailScreen(
                 Button(
                     onClick = {
                         onItemDelete(item.id)
-                        deleteConfirmItem = null
+                        onIntent(SpaceDetailIntent.DismissDeleteConfirm)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TangleTheme.colors.danger,
@@ -405,8 +409,8 @@ fun SpaceDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmItem = null }) {
-                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label)
+                TextButton(onClick = { onIntent(SpaceDetailIntent.DismissDeleteConfirm) }) {
+                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
                 }
             }
         )
@@ -415,10 +419,12 @@ fun SpaceDetailScreen(
     state.selectedAction?.let { action ->
         AlertDialog(
             onDismissRequest = { onIntent(SpaceDetailIntent.DismissSelectedAction) },
-            title = { Text(action.label, style = TangleTheme.typography.title) },
+            containerColor = TangleTheme.colors.surface,
+            shape = TangleTheme.shapes.card,
+            title = { Text(action.label, style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)) {
-                    Text(action.payload, style = TangleTheme.typography.body)
+                    Text(action.payload, style = TangleTheme.typography.body, color = TangleTheme.colors.ink)
                     Text(
                         text = action.reasoning,
                         style = TangleTheme.typography.caption,
@@ -441,9 +447,38 @@ fun SpaceDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { onIntent(SpaceDetailIntent.DismissSelectedAction) }) {
-                    Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label)
+                    Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun SpaceMetaChip(
+    icon: ImageVector,
+    label: String,
+    textColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(InkOnFill.copy(alpha = 0.10f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = textColor,
+            modifier = Modifier.size(12.dp)
+        )
+        Text(
+            text = label,
+            style = TangleTheme.typography.caption,
+            color = textColor,
+            maxLines = 1
         )
     }
 }

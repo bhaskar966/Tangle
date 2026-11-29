@@ -5,15 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,28 +62,19 @@ import com.bhaskar.tangle.presentation.components.TangleIcons
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 import com.bhaskar.tangle.presentation.util.createClipEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.Res
-import tangle.shared.generated.resources.btn_cancel
-import tangle.shared.generated.resources.models_title
-import tangle.shared.generated.resources.nav_search
-import tangle.shared.generated.resources.peer_mesh_title
-import tangle.shared.generated.resources.search_filter_everything
-import tangle.shared.generated.resources.search_filter_images
-import tangle.shared.generated.resources.search_filter_notes
-import tangle.shared.generated.resources.search_filter_pdfs
-import tangle.shared.generated.resources.search_filter_receipts
-import tangle.shared.generated.resources.search_no_results_desc
-import tangle.shared.generated.resources.search_no_results_title
+import tangle.shared.generated.resources.*
 import kotlin.time.Instant
 
 /**
  * Search and Recall Primary Hub:
- * - Pure MVI UI rendering SearchState and dispatching SearchIntent
- * - Side-effects (clipboard copy, URI opening, toast feedback) handled via SearchEffect
+ * - Strict 20 dp horizontal gutter
+ * - Elevated 52 dp search capsule with crisp Close button
+ * - Zero emojis or dingbats; vector icons and whisper hairlines throughout
  */
 @Composable
 fun SearchScreen(
@@ -129,20 +125,21 @@ fun SearchScreen(
     val spacesById = state.spacesById
     val filteredResults = state.filteredResults
     val priorityItems = state.priorityItems
+    val gutter = TangleTheme.dimens.spacing.screenGutter
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val isDark = TangleTheme.colors.isDark
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(TangleTheme.colors.canvas)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             // --- HEADER ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.lg),
+                    .padding(horizontal = gutter, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -152,7 +149,7 @@ fun SearchScreen(
                     color = TangleTheme.colors.ink
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircleIconButton(
@@ -168,28 +165,29 @@ fun SearchScreen(
                 }
             }
 
-            // --- SUNKEN SEARCH FIELD (56 dp) ---
+            // --- SEARCH FIELD (52 dp) ---
+            val fieldShape = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TangleTheme.dimens.spacing.xxl)
-                    .height(TangleTheme.dimens.component.dockPillHeight)
-                    .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                    .background(TangleTheme.colors.surfaceSunken)
-                    .border(TangleTheme.dimens.stroke.thin, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                    .padding(horizontal = TangleTheme.dimens.spacing.xl),
+                    .padding(horizontal = gutter)
+                    .height(52.dp)
+                    .clip(fieldShape)
+                    .background(TangleTheme.colors.surfaceElevated)
+                    .border(0.75.dp, TangleTheme.colors.hairlineStrong, fieldShape)
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.lg)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
                         imageVector = TangleIcons.Search,
                         contentDescription = stringResource(Res.string.nav_search),
                         tint = TangleTheme.colors.ink3,
-                        modifier = Modifier.size(TangleTheme.dimens.icon.md)
+                        modifier = Modifier.size(18.dp)
                     )
                     BasicTextField(
                         value = query,
@@ -201,7 +199,7 @@ fun SearchScreen(
                         decorationBox = { innerTextField ->
                             if (query.isEmpty()) {
                                 Text(
-                                    text = "Search across all memories...",
+                                    text = stringResource(Res.string.search_input_placeholder),
                                     style = TangleTheme.typography.body,
                                     color = TangleTheme.colors.ink3
                                 )
@@ -210,28 +208,35 @@ fun SearchScreen(
                         }
                     )
                     if (query.isNotEmpty()) {
-                        Text(
-                            text = stringResource(Res.string.btn_cancel),
-                            style = TangleTheme.typography.label,
-                            color = TangleTheme.colors.ink3,
+                        Box(
                             modifier = Modifier
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .clickable { onIntent(SearchIntent.UpdateQuery("")) }
-                                .padding(TangleTheme.dimens.spacing.xs)
-                        )
+                                .background(TangleTheme.colors.surfaceSunken)
+                                .clickable { onIntent(SearchIntent.UpdateQuery("")) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = TangleIcons.Close,
+                                contentDescription = stringResource(Res.string.btn_cancel),
+                                tint = TangleTheme.colors.ink2,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // --- INLINE QUICK NOTE DRAFT CARD (when plain text pasted into draft) ---
+            // --- INLINE QUICK NOTE DRAFT CARD ---
             AnimatedVisibility(visible = quickDraftText.isNotBlank()) {
+                val draftShape = RoundedCornerShape(20.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .padding(horizontal = gutter, vertical = 8.dp)
+                        .clip(draftShape)
                         .background(TangleTheme.colors.surface)
-                        .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
+                        .border(0.5.dp, TangleTheme.colors.hairline, draftShape)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -242,29 +247,34 @@ fun SearchScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = TangleIcons.Clipboard,
                                 contentDescription = null,
-                                tint = TangleTheme.colors.ink,
+                                tint = TangleTheme.colors.ink2,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Quick Note Draft (from Clipboard)",
+                                text = "From clipboard",
                                 style = TangleTheme.typography.title,
                                 color = TangleTheme.colors.ink
                             )
                         }
-                        Text(
-                            text = "✕",
-                            style = TangleTheme.typography.label,
-                            color = TangleTheme.colors.ink3,
+                        Box(
                             modifier = Modifier
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .clickable { onIntent(SearchIntent.DismissQuickDraft) }
-                                .padding(4.dp)
-                        )
+                                .clickable { onIntent(SearchIntent.DismissQuickDraft) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = TangleIcons.Close,
+                                contentDescription = stringResource(Res.string.btn_close),
+                                tint = TangleTheme.colors.ink3,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
 
                     BasicTextField(
@@ -274,9 +284,9 @@ fun SearchScreen(
                         cursorBrush = SolidColor(TangleTheme.colors.ink),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(TangleTheme.colors.surfaceSunken)
-                            .padding(10.dp)
+                            .padding(12.dp)
                     )
 
                     Row(
@@ -302,12 +312,12 @@ fun SearchScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(TangleTheme.colors.surface)
-                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                                .border(0.5.dp, TangleTheme.colors.hairlineStrong, CircleShape)
                                 .clickable { onIntent(SearchIntent.SearchQuickDraftText) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Search this text",
+                                text = "Search this",
                                 style = TangleTheme.typography.label,
                                 color = TangleTheme.colors.ink
                             )
@@ -316,13 +326,13 @@ fun SearchScreen(
                 }
             }
 
-            // --- SCOPE & TYPE FILTER PILLS ---
+            // --- TYPE FILTER PILLS ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.lg),
-                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                    .padding(horizontal = gutter, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SearchTypeFilter.entries.forEach { filter ->
                     val label = when (filter) {
@@ -341,55 +351,48 @@ fun SearchScreen(
                 }
             }
 
-            // --- BODY: PRIORITY SPOTLIGHT OR STRICT RESULTS ---
+            // --- BODY ---
             if (query.isBlank() && selectedTypeFilter == SearchTypeFilter.ALL) {
                 if (items.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(32.dp),
+                            .padding(horizontal = gutter)
+                            .padding(bottom = 84.dp + navBottom),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            DotField(itemCount = 0, cols = 7, rows = 5)
-                            Text(
-                                text = "Your memory repository is empty.",
-                                style = TangleTheme.typography.title,
-                                color = TangleTheme.colors.ink
+                            DotField(
+                                itemCount = 0,
+                                cols = 7,
+                                rows = 5,
+                                height = 52.dp,
+                                inactiveDotColor = TangleTheme.colors.meterOff
                             )
                             Text(
-                                text = "Load our curated multi-space travel & expense dataset to explore instant on-device recall:",
+                                text = "Nothing to search yet",
+                                style = TangleTheme.typography.headline,
+                                color = TangleTheme.colors.ink,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Items you drop in Inbox become searchable across text, receipts, and PDFs.",
                                 style = TangleTheme.typography.body,
                                 color = TangleTheme.colors.ink2,
                                 textAlign = TextAlign.Center
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(TangleTheme.colors.ink)
-                                    .clickable { onIntent(SearchIntent.LoadSampleData) }
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                            TextButton(
+                                onClick = { onIntent(SearchIntent.LoadSampleData) }
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = TangleIcons.Plus,
-                                        contentDescription = null,
-                                        tint = TangleTheme.colors.onInk,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Load Sample Dataset (8 Items)",
-                                        style = TangleTheme.typography.label,
-                                        color = TangleTheme.colors.onInk
-                                    )
-                                }
+                                Text(
+                                    text = stringResource(Res.string.inbox_load_sample_memories),
+                                    style = TangleTheme.typography.label,
+                                    color = TangleTheme.colors.ink
+                                )
                             }
                         }
                     }
@@ -398,16 +401,22 @@ fun SearchScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = PaddingValues(
+                            start = gutter,
+                            end = gutter,
+                            top = 4.dp,
+                            bottom = 112.dp + navBottom
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        // --- 🕒 SUGGESTED SEARCHES / QUICK SEARCHES ---
+                        // Quick Searches
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Quick Searches",
+                                    text = "Quick searches",
                                     style = TangleTheme.typography.title,
-                                    color = TangleTheme.colors.ink
+                                    color = TangleTheme.colors.ink,
+                                    modifier = Modifier.padding(bottom = 4.dp)
                                 )
                                 listOf("boarding pass", "tax invoices", "passport scan", "electricity bill").forEach { suggestion ->
                                     Row(
@@ -423,24 +432,31 @@ fun SearchScreen(
                                             imageVector = TangleIcons.Search,
                                             contentDescription = null,
                                             tint = TangleTheme.colors.ink3,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = suggestion,
                                             style = TangleTheme.typography.body,
-                                            color = TangleTheme.colors.ink2
+                                            color = TangleTheme.colors.ink2,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = TangleIcons.ChevronRight,
+                                            contentDescription = null,
+                                            tint = TangleTheme.colors.ink3,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // --- 🗂️ ACTIVE SPACES STRIP ---
+                        // Active Spaces Strip
                         if (spaces.isNotEmpty()) {
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
-                                        text = "Active Spaces",
+                                        text = "Spaces",
                                         style = TangleTheme.typography.title,
                                         color = TangleTheme.colors.ink
                                     )
@@ -449,29 +465,35 @@ fun SearchScreen(
                                     ) {
                                         items(spaces, key = { it.id.value }) { sp ->
                                             val pigment = SpacePigment.forSpace(sp)
+                                            val interactionSource = remember { MutableInteractionSource() }
                                             Row(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .tanglePressScale(interactionSource, pressedScale = 0.96f)
+                                                    .clip(CircleShape)
                                                     .background(TangleTheme.colors.surface)
-                                                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(12.dp))
-                                                    .clickable { onSpaceClick(sp.id) }
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
+                                                    .clickable(
+                                                        interactionSource = interactionSource,
+                                                        indication = null,
+                                                        onClick = { onSpaceClick(sp.id) }
+                                                    )
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(8.dp)
+                                                        .size(7.dp)
                                                         .clip(CircleShape)
                                                         .background(pigment.fill)
                                                 )
                                                 Text(
                                                     text = sp.name,
-                                                    style = TangleTheme.typography.body,
+                                                    style = TangleTheme.typography.label,
                                                     color = TangleTheme.colors.ink
                                                 )
                                                 Text(
-                                                    text = "${sp.itemCount}",
+                                                    text = sp.itemCount.toString(),
                                                     style = TangleTheme.typography.caption,
                                                     color = TangleTheme.colors.ink3
                                                 )
@@ -482,7 +504,7 @@ fun SearchScreen(
                             }
                         }
 
-                        // --- ⚡ PRIORITY SPOTLIGHT (Max 4 Actionable Items & Tickets) ---
+                        // Priority Spotlight
                         if (priorityItems.isNotEmpty()) {
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -491,33 +513,51 @@ fun SearchScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = TangleIcons.Zap,
+                                                contentDescription = null,
+                                                tint = TangleTheme.colors.ink,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Priority spotlight",
+                                                style = TangleTheme.typography.title,
+                                                color = TangleTheme.colors.ink
+                                            )
+                                        }
                                         Text(
-                                            text = "⚡ Priority Spotlight",
-                                            style = TangleTheme.typography.title,
-                                            color = TangleTheme.colors.ink
-                                        )
-                                        Text(
-                                            text = "${priorityItems.size} Actionable",
+                                            text = "${priorityItems.size} actionable",
                                             style = TangleTheme.typography.caption,
                                             color = TangleTheme.colors.ink3
                                         )
                                     }
 
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         priorityItems.forEach { priorityItem ->
                                             val item = priorityItem.item
                                             val space = item.spaceId?.let { spacesById[it] }
                                             val pigment = space?.let { SpacePigment.forSpace(it) }
+                                            val cardInteraction = remember { MutableInteractionSource() }
+                                            val cardShape = RoundedCornerShape(20.dp)
 
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .tanglePressScale(cardInteraction, pressedScale = 0.98f)
+                                                    .clip(cardShape)
                                                     .background(TangleTheme.colors.surface)
-                                                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
-                                                    .clickable { onItemClick(item) }
+                                                    .border(0.5.dp, TangleTheme.colors.hairline, cardShape)
+                                                    .clickable(
+                                                        interactionSource = cardInteraction,
+                                                        indication = null,
+                                                        onClick = { onItemClick(item) }
+                                                    )
                                                     .padding(14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -526,14 +566,14 @@ fun SearchScreen(
                                                 ) {
                                                     Box(
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clip(CircleShape)
                                                             .background(TangleTheme.colors.surfaceSunken)
-                                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                            .padding(horizontal = 9.dp, vertical = 3.dp)
                                                     ) {
                                                         Text(
                                                             text = priorityItem.reasonLabel,
                                                             style = TangleTheme.typography.caption,
-                                                            color = TangleTheme.colors.ink
+                                                            color = TangleTheme.colors.ink2
                                                         )
                                                     }
 
@@ -542,10 +582,10 @@ fun SearchScreen(
                                                             modifier = Modifier
                                                                 .clip(CircleShape)
                                                                 .clickable { onSpaceClick(space.id) }
-                                                                .background(pigment.fill.copy(alpha = 0.16f))
-                                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                                .background(pigment.tint(isDark))
+                                                                .padding(horizontal = 8.dp, vertical = 3.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                         ) {
                                                             Box(
                                                                 modifier = Modifier
@@ -556,7 +596,7 @@ fun SearchScreen(
                                                             Text(
                                                                 text = space.name,
                                                                 style = TangleTheme.typography.caption,
-                                                                color = TangleTheme.colors.ink
+                                                                color = pigment.fg(isDark)
                                                             )
                                                         }
                                                     }
@@ -569,10 +609,10 @@ fun SearchScreen(
                                                 ) {
                                                     ItemContentThumbnail(
                                                         item = item,
-                                                        height = 72.dp,
+                                                        height = 68.dp,
                                                         cornerRadius = 10.dp,
                                                         showOverlayBadges = false,
-                                                        modifier = Modifier.width(88.dp)
+                                                        modifier = Modifier.width(84.dp)
                                                     )
 
                                                     Column(
@@ -610,10 +650,6 @@ fun SearchScreen(
                                 }
                             }
                         }
-
-                        item {
-                            Spacer(modifier = Modifier.height(140.dp))
-                        }
                     }
                 }
             } else if (filteredResults.isEmpty()) {
@@ -621,12 +657,13 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(TangleTheme.dimens.spacing.huge),
+                        .padding(horizontal = gutter)
+                        .padding(bottom = 84.dp + navBottom),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = stringResource(Res.string.search_no_results_title),
@@ -636,15 +673,29 @@ fun SearchScreen(
                         Text(
                             text = stringResource(Res.string.search_no_results_desc),
                             style = TangleTheme.typography.body,
-                            color = TangleTheme.colors.ink2
+                            color = TangleTheme.colors.ink2,
+                            textAlign = TextAlign.Center
                         )
-                        TextButton(
-                            onClick = { onAskQuery(query) }
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .clip(CircleShape)
+                                .background(TangleTheme.colors.ink)
+                                .clickable { onAskQuery(query) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (query.isNotBlank()) "Ask AI Assistant about \"$query\" ➔" else "Ask AI Assistant instead ➔",
+                                text = if (query.isNotBlank()) "Ask about \"$query\"" else "Ask Tangle instead",
                                 style = TangleTheme.typography.label,
-                                color = TangleTheme.colors.ink
+                                color = TangleTheme.colors.onInk
+                            )
+                            Icon(
+                                imageVector = TangleIcons.ArrowUpRight,
+                                contentDescription = null,
+                                tint = TangleTheme.colors.onInk,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -654,15 +705,20 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = gutter,
+                        end = gutter,
+                        top = 4.dp,
+                        bottom = 112.dp + navBottom
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         Text(
                             text = "Results · ${filteredResults.size}",
                             style = TangleTheme.typography.title,
                             color = TangleTheme.colors.ink,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                            modifier = Modifier.padding(bottom = 2.dp)
                         )
                     }
 
@@ -674,24 +730,31 @@ fun SearchScreen(
                         val item = matchResult.item
                         val space = item.spaceId?.let { spacesById[it] }
                         val pigment = space?.let { SpacePigment.forSpace(it) }
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        val rowShape = RoundedCornerShape(18.dp)
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .tanglePressScale(rowInteraction, pressedScale = 0.98f)
+                                .clip(rowShape)
                                 .background(TangleTheme.colors.surface)
-                                .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
-                                .clickable { onItemClick(item) }
+                                .border(0.5.dp, TangleTheme.colors.hairline, rowShape)
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = null,
+                                    onClick = { onItemClick(item) }
+                                )
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             ItemContentThumbnail(
                                 item = item,
-                                height = 74.dp,
+                                height = 68.dp,
                                 cornerRadius = 10.dp,
                                 showOverlayBadges = false,
-                                modifier = Modifier.width(88.dp)
+                                modifier = Modifier.width(84.dp)
                             )
 
                             Column(
@@ -719,8 +782,8 @@ fun SearchScreen(
                                             modifier = Modifier
                                                 .clip(CircleShape)
                                                 .clickable { onSpaceClick(space.id) }
-                                                .background(pigment.fill.copy(alpha = 0.16f))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                .background(pigment.tint(isDark))
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
@@ -733,7 +796,7 @@ fun SearchScreen(
                                             Text(
                                                 text = space.name,
                                                 style = TangleTheme.typography.caption,
-                                                color = TangleTheme.colors.ink,
+                                                color = pigment.fg(isDark),
                                                 maxLines = 1
                                             )
                                         }
@@ -758,10 +821,6 @@ fun SearchScreen(
                                 )
                             }
                         }
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(140.dp))
                     }
                 }
             }

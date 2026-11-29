@@ -42,6 +42,32 @@ class SpacesViewModel(
             is SpacesIntent.RenameSpace -> renameSpace(intent.id, intent.newName)
             is SpacesIntent.MergeSpace -> mergeSpaces(intent.sourceId, intent.targetId)
             is SpacesIntent.DeleteSpace -> deleteSpace(intent.id)
+
+            SpacesIntent.OpenCreateDialog -> _state.update {
+                it.copy(showCreateDialog = true, createSpaceDraft = "")
+            }
+            is SpacesIntent.UpdateCreateDraft -> _state.update {
+                it.copy(createSpaceDraft = intent.draft)
+            }
+            SpacesIntent.DismissCreateDialog -> _state.update {
+                it.copy(showCreateDialog = false, createSpaceDraft = "")
+            }
+            is SpacesIntent.OpenRenameDialog -> _state.update { current ->
+                val target = current.spaces.firstOrNull { it.id == intent.id }
+                current.copy(renameTargetId = intent.id, renameDraft = target?.name.orEmpty())
+            }
+            is SpacesIntent.UpdateRenameDraft -> _state.update {
+                it.copy(renameDraft = intent.draft)
+            }
+            SpacesIntent.DismissRenameDialog -> _state.update {
+                it.copy(renameTargetId = null, renameDraft = "")
+            }
+            is SpacesIntent.OpenMergeDialog -> _state.update {
+                it.copy(mergeSourceId = intent.id)
+            }
+            SpacesIntent.DismissMergeDialog -> _state.update {
+                it.copy(mergeSourceId = null)
+            }
         }
     }
 

@@ -9,12 +9,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.Font
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.geist_mono_medium
+import tangle.shared.generated.resources.geist_mono_regular
+import tangle.shared.generated.resources.hanken_grotesk_light
+import tangle.shared.generated.resources.hanken_grotesk_medium
+import tangle.shared.generated.resources.hanken_grotesk_regular
+import tangle.shared.generated.resources.hanken_grotesk_semibold
 
 /**
  * Tangle Typography Hierarchy:
- * - Hanken Grotesk style (SansSerif) for UI, headings, labels, cards, and reading
- * - Doto/Numeral style (SansSerif with proportional/tabular figures) for numbers and counts
- * - Geist Mono style (Monospace) for diagnostics ("Under the hood")
+ * - Hanken Grotesk (bundled static weights) for all UI, display, numerals, and reading prose
+ * - Geist Mono (bundled static weights) for diagnostics, file tags, and technical metadata
  */
 @Immutable
 data class TangleTypographyTokens(
@@ -42,85 +49,101 @@ data class TangleTypographyTokens(
 
 @Composable
 fun rememberTangleTypographyTokens(isDark: Boolean): TangleTypographyTokens {
-    val sans = FontFamily.SansSerif
-    val mono = FontFamily.Monospace
+    val hankenLight = Font(Res.font.hanken_grotesk_light, FontWeight.Light)
+    val hankenRegular = Font(Res.font.hanken_grotesk_regular, FontWeight.Normal)
+    val hankenMedium = Font(Res.font.hanken_grotesk_medium, FontWeight.Medium)
+    val hankenSemiBold = Font(Res.font.hanken_grotesk_semibold, FontWeight.SemiBold)
+    val hankenBold = Font(Res.font.hanken_grotesk_semibold, FontWeight.Bold)
+    val geistRegular = Font(Res.font.geist_mono_regular, FontWeight.Normal)
+    val geistMedium = Font(Res.font.geist_mono_medium, FontWeight.Medium)
 
-    return remember(isDark, sans, mono) {
+    val hankenGrotesk = remember(hankenLight, hankenRegular, hankenMedium, hankenSemiBold, hankenBold) {
+        FontFamily(hankenLight, hankenRegular, hankenMedium, hankenSemiBold, hankenBold)
+    }
+    val geistMono = remember(geistRegular, geistMedium) {
+        FontFamily(geistRegular, geistMedium)
+    }
+
+    return remember(isDark, hankenGrotesk, geistMono) {
         TangleTypographyTokens(
             display = TextStyle(
-                fontFamily = sans,
-                fontWeight = if (isDark) FontWeight.Normal else FontWeight.Light, // 400 in dark, 300 in light
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                letterSpacing = (-1.5).sp
+                fontFamily = hankenGrotesk,
+                fontWeight = if (isDark) FontWeight.Normal else FontWeight.Light,
+                fontSize = 34.sp,
+                lineHeight = 38.sp,
+                letterSpacing = (-0.9).sp
             ),
             numeral = TextStyle(
-                fontFamily = sans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 40.sp,
-                lineHeight = 40.sp,
-                letterSpacing = 0.sp
+                fontFamily = hankenGrotesk,
+                fontWeight = FontWeight.Light,
+                fontSize = 36.sp,
+                lineHeight = 38.sp,
+                letterSpacing = (-1.0).sp,
+                fontFeatureSettings = "tnum"
             ),
             numeralCompact = TextStyle(
-                fontFamily = sans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
+                fontFamily = hankenGrotesk,
+                fontWeight = FontWeight.Light,
+                fontSize = 26.sp,
                 lineHeight = 28.sp,
-                letterSpacing = 0.sp
+                letterSpacing = (-0.6).sp,
+                fontFeatureSettings = "tnum"
             ),
             numeralSans = TextStyle(
-                fontFamily = sans,
-                fontWeight = FontWeight.Light,
-                fontSize = 40.sp,
-                lineHeight = 40.sp,
-                letterSpacing = (-1.0).sp
+                fontFamily = hankenGrotesk,
+                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+                letterSpacing = (-0.4).sp,
+                fontFeatureSettings = "tnum"
             ),
             headline = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.Medium,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.5).sp
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                letterSpacing = (-0.35).sp
             ),
             title = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                letterSpacing = (-0.2).sp
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                letterSpacing = (-0.15).sp
             ),
             body = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
+                fontSize = 15.sp,
+                lineHeight = 23.sp,
                 letterSpacing = 0.sp
             ),
             bodySmall = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
                 letterSpacing = 0.sp
             ),
             label = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
-                letterSpacing = 0.1.sp
+                letterSpacing = 0.sp
             ),
             caption = TextStyle(
-                fontFamily = sans,
+                fontFamily = hankenGrotesk,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                letterSpacing = 0.2.sp
+                letterSpacing = 0.1.sp,
+                fontFeatureSettings = "tnum"
             ),
             diag = TextStyle(
-                fontFamily = mono,
+                fontFamily = geistMono,
                 fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 lineHeight = 16.sp,
                 letterSpacing = 0.sp
             )
@@ -147,16 +170,16 @@ fun TangleTypographyTokens.toMaterial3(): Typography {
 
 val LocalTangleTypography = staticCompositionLocalOf {
     TangleTypographyTokens(
-        display = TextStyle(fontSize = 44.sp),
-        numeral = TextStyle(fontSize = 40.sp),
-        numeralCompact = TextStyle(fontSize = 28.sp),
-        numeralSans = TextStyle(fontSize = 40.sp),
-        headline = TextStyle(fontSize = 24.sp),
-        title = TextStyle(fontSize = 17.sp),
-        body = TextStyle(fontSize = 16.sp),
-        bodySmall = TextStyle(fontSize = 14.sp),
+        display = TextStyle(fontSize = 34.sp),
+        numeral = TextStyle(fontSize = 36.sp),
+        numeralCompact = TextStyle(fontSize = 26.sp),
+        numeralSans = TextStyle(fontSize = 20.sp),
+        headline = TextStyle(fontSize = 20.sp),
+        title = TextStyle(fontSize = 15.sp),
+        body = TextStyle(fontSize = 15.sp),
+        bodySmall = TextStyle(fontSize = 13.sp),
         label = TextStyle(fontSize = 13.sp),
         caption = TextStyle(fontSize = 12.sp),
-        diag = TextStyle(fontSize = 12.sp)
+        diag = TextStyle(fontSize = 11.5.sp)
     )
 }

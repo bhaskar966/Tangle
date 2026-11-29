@@ -14,10 +14,10 @@ import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 
 /**
- * Deterministic Dot Field:
+ * Deterministic Swiss Dot Field:
  * - Exactly one dot per item, laid out row-by-row, left-to-right.
- * - Filled dots (r = 3.5 dp). Unfilled dots (r = 1.5 dp at 12% opacity).
- * - Single Canvas pass with precalculated positions.
+ * - Precision micro-dots: active r = 2.4 dp, inactive r = 1.15 dp.
+ * - Single Canvas pass with zero per-frame allocations.
  */
 @Composable
 fun DotField(
@@ -25,9 +25,9 @@ fun DotField(
     modifier: Modifier = Modifier,
     cols: Int = 16,
     rows: Int = 4,
-    height: Dp = 48.dp,
+    height: Dp = 44.dp,
     activeDotColor: Color = TangleTheme.colors.inkOnFill,
-    inactiveDotColor: Color = activeDotColor.copy(alpha = 0.12f)
+    inactiveDotColor: Color = activeDotColor.copy(alpha = 0.16f)
 ) {
     val totalCapacity = cols * rows
     val filledCount = itemCount.coerceIn(0, totalCapacity)
@@ -37,8 +37,8 @@ fun DotField(
             .fillMaxWidth()
             .height(height)
     ) {
-        val activeRadius = 3.5.dp.toPx()
-        val inactiveRadius = 1.5.dp.toPx()
+        val activeRadius = 2.4.dp.toPx()
+        val inactiveRadius = 1.15.dp.toPx()
 
         val stepX = if (cols > 1) (size.width - 2 * activeRadius) / (cols - 1) else 0f
         val stepY = if (rows > 1) (size.height - 2 * activeRadius) / (rows - 1) else 0f
@@ -68,7 +68,7 @@ fun DotFieldHeroPreview() {
             itemCount = 8,
             cols = 16,
             rows = 4,
-            height = 54.dp,
+            height = 48.dp,
             activeDotColor = SpacePigment.TANGERINE.fill
         )
     }
@@ -82,7 +82,7 @@ fun DotFieldCompactPreview() {
             itemCount = 12,
             cols = 8,
             rows = 4,
-            height = 40.dp,
+            height = 36.dp,
             activeDotColor = SpacePigment.MUSTARD.fill
         )
     }
@@ -96,7 +96,7 @@ fun DotFieldEmptyPreview() {
             itemCount = 0,
             cols = 16,
             rows = 4,
-            height = 54.dp,
+            height = 48.dp,
             activeDotColor = SpacePigment.TANGERINE.fill
         )
     }
@@ -110,7 +110,7 @@ fun DotFieldFullPreview() {
             itemCount = 64,
             cols = 16,
             rows = 4,
-            height = 54.dp,
+            height = 48.dp,
             activeDotColor = SpacePigment.TANGERINE.fill
         )
     }

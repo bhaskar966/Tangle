@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.presentation.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,28 +19,32 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
-import com.bhaskar.tangle.presentation.theme.AuroraBrush
-import com.bhaskar.tangle.presentation.theme.AuroraInk
-import com.bhaskar.tangle.presentation.theme.AuroraInkSecondary
+import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.ask_bar_placeholder
+import tangle.shared.generated.resources.ask_bar_send
+import tangle.shared.generated.resources.ask_bar_voice_input
 
 /**
- * Aurora Ask Bar:
- * - The single aurora gradient (peach -> lilac) representing AI interaction
- * - Text and icons are fixed dark ink (#16161A) in both light and dark themes
+ * Refined Ask Bar:
+ * - Elevated neutral capsule with a subtle peach-to-lilac AI gradient rim
+ * - High-contrast ink typography in both light and dark modes (no full-bleed rainbow glare)
  */
 @Composable
 fun AskBar(
@@ -54,26 +59,43 @@ fun AskBar(
     val defaultPlaceholder = stringResource(Res.string.ask_bar_placeholder)
     val effectivePlaceholder = placeholder ?: defaultPlaceholder
     val submitAction = onSend ?: onSubmit
+    val hasText = value.isNotBlank()
+
+    val shape = RoundedCornerShape(24.dp)
+    val shadowColor = if (TangleTheme.colors.isDark) Color.Black.copy(alpha = 0.45f) else Color(0x16141417)
+
+    val sendBg by animateColorAsState(
+        targetValue = if (hasText) TangleTheme.colors.ink else TangleTheme.colors.surfaceSunken,
+        animationSpec = TangleSpring.ColorSort,
+        label = "askSendBg"
+    )
+    val sendIconTint by animateColorAsState(
+        targetValue = if (hasText) TangleTheme.colors.onInk else TangleTheme.colors.ink3,
+        animationSpec = TangleSpring.ColorSort,
+        label = "askSendTint"
+    )
+
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        textStyle = TangleTheme.typography.body.copy(color = AuroraInk),
-        cursorBrush = SolidColor(AuroraInk),
+        textStyle = TangleTheme.typography.body.copy(color = TangleTheme.colors.ink),
+        cursorBrush = SolidColor(TangleTheme.colors.ink),
         singleLine = false,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = {
-            if (value.isNotBlank()) submitAction()
+            if (hasText) submitAction()
         }),
         modifier = modifier.fillMaxWidth(),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(AuroraBrush)
-                    .border(1.dp, Color(0x3316161A), RoundedCornerShape(20.dp))
-                    .padding(horizontal = TangleTheme.dimens.spacing.md, vertical = TangleTheme.dimens.spacing.sm),
+                    .heightIn(min = 54.dp)
+                    .shadow(elevation = 6.dp, shape = shape, ambientColor = shadowColor, spotColor = shadowColor)
+                    .clip(shape)
+                    .background(TangleTheme.colors.surfaceElevated)
+                    .border(1.dp, TangleTheme.colors.askRimBrush, shape)
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -85,20 +107,23 @@ fun AskBar(
                     if (value.isEmpty()) {
                         Text(
                             text = effectivePlaceholder,
-                            style = TangleTheme.typography.body.copy(color = AuroraInkSecondary)
+                            style = TangleTheme.typography.body,
+                            color = TangleTheme.colors.ink3
                         )
                     }
                     innerTextField()
                 }
 
                 if (onVoiceClick != null && value.isBlank()) {
+                    val voiceInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .padding(end = TangleTheme.dimens.spacing.sm)
+                            .padding(end = 4.dp)
                             .size(36.dp)
+                            .tanglePressScale(voiceInteraction, pressedScale = 0.92f)
                             .clip(CircleShape)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = voiceInteraction,
                                 indication = null,
                                 role = Role.Button,
                                 onClick = onVoiceClick
@@ -108,21 +133,26 @@ fun AskBar(
                         Icon(
                             imageVector = TangleIcons.Mic,
                             contentDescription = stringResource(Res.string.ask_bar_voice_input),
-                            tint = AuroraInk,
+                            tint = TangleTheme.colors.ink2,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
+                val sendInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
+                        .then(
+                            if (hasText) Modifier.tanglePressScale(sendInteraction, pressedScale = 0.92f)
+                            else Modifier
+                        )
                         .clip(CircleShape)
-                        .background(AuroraInk)
+                        .background(sendBg)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = sendInteraction,
                             indication = null,
-                            enabled = value.isNotBlank(),
+                            enabled = hasText,
                             role = Role.Button,
                             onClick = submitAction
                         ),
@@ -131,7 +161,7 @@ fun AskBar(
                     Icon(
                         imageVector = TangleIcons.ArrowUp,
                         contentDescription = stringResource(Res.string.ask_bar_send),
-                        tint = Color(0xFFF1F0EC),
+                        tint = sendIconTint,
                         modifier = Modifier.size(TangleTheme.dimens.icon.sm)
                     )
                 }

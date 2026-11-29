@@ -57,6 +57,34 @@ class InboxViewModel(
             is InboxIntent.SplitToNewSpace -> splitToNewSpace(intent.id, intent.newSpaceName)
             is InboxIntent.DeleteItem -> deleteItem(intent.id)
             is InboxIntent.SelectFilter -> selectFilter(intent.filterMode, intent.spaceId)
+
+            is InboxIntent.UpdateComposerText -> _state.update { it.copy(composerText = intent.text) }
+            is InboxIntent.SelectComposerMode -> _state.update { it.copy(composerMode = intent.mode) }
+            is InboxIntent.AppendStagedDraft -> _state.update { current ->
+                val merged = if (current.composerText.isBlank()) intent.text else "${current.composerText}\n${intent.text}"
+                current.copy(composerText = merged)
+            }
+            InboxIntent.ClearComposer -> _state.update { it.copy(composerText = "") }
+
+            is InboxIntent.SetOverflowMenuVisible -> _state.update { it.copy(showOverflowMenu = intent.visible) }
+            is InboxIntent.OpenPreview -> _state.update { it.copy(previewTargetId = intent.id) }
+            InboxIntent.DismissPreview -> _state.update { it.copy(previewTargetId = null) }
+            is InboxIntent.OpenCaptionDialog -> _state.update { current ->
+                val target = current.items.firstOrNull { it.id == intent.id }
+                current.copy(
+                    captionTargetId = intent.id,
+                    captionDraft = target?.extractedText.orEmpty()
+                )
+            }
+            is InboxIntent.UpdateCaptionDraft -> _state.update { it.copy(captionDraft = intent.draft) }
+            InboxIntent.DismissCaptionDialog -> _state.update { it.copy(captionTargetId = null, captionDraft = "") }
+            is InboxIntent.OpenMoveDialog -> _state.update {
+                it.copy(moveTargetId = intent.id, moveNewSpaceName = "")
+            }
+            is InboxIntent.UpdateMoveNewSpaceName -> _state.update { it.copy(moveNewSpaceName = intent.name) }
+            InboxIntent.DismissMoveDialog -> _state.update { it.copy(moveTargetId = null, moveNewSpaceName = "") }
+            is InboxIntent.RequestDeleteConfirm -> _state.update { it.copy(deleteConfirmItemId = intent.id) }
+            InboxIntent.DismissDeleteConfirm -> _state.update { it.copy(deleteConfirmItemId = null) }
         }
     }
 
@@ -137,6 +165,7 @@ class InboxViewModel(
 
     private fun addNote(text: String) {
         if (text.isBlank()) return
+        _state.update { it.copy(composerText = "") }
         viewModelScope.launch(Dispatchers.IO) {
             val path = writeTextToNewFile(text.trim())
             val item = captureItemUseCase.execute(ContentType.TEXT, path)

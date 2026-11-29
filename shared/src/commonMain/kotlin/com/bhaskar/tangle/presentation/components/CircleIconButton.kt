@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -20,11 +21,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 
 /**
  * Standardized circular icon button:
- * - 48 dp touch target on Android/Desktop (44 pt on iOS)
- * - Clean tactile surface with optional hairline border
+ * - Compact 40 dp visual chrome with optional whisper hairline
+ * - Tactile press scale physics and optional corner status dot
  */
 @Composable
 fun CircleIconButton(
@@ -32,11 +34,12 @@ fun CircleIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = 40.dp,
+    iconSize: Dp = 18.dp,
     containerColor: Color = TangleTheme.colors.surface,
     contentColor: Color = TangleTheme.colors.ink,
     borderColor: Color? = TangleTheme.colors.hairline,
+    badgeDotColor: Color? = null,
     enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -44,10 +47,11 @@ fun CircleIconButton(
     Box(
         modifier = modifier
             .size(size)
+            .tanglePressScale(interactionSource, pressedScale = 0.93f)
             .clip(CircleShape)
             .background(if (enabled) containerColor else containerColor.copy(alpha = 0.38f))
             .then(
-                if (borderColor != null) Modifier.border(1.dp, borderColor, CircleShape)
+                if (borderColor != null) Modifier.border(0.5.dp, borderColor, CircleShape)
                 else Modifier
             )
             .clickable(
@@ -65,6 +69,17 @@ fun CircleIconButton(
             tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
             modifier = Modifier.size(iconSize)
         )
+
+        if (badgeDotColor != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-7).dp, y = 7.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(badgeDotColor)
+            )
+        }
     }
 }
 

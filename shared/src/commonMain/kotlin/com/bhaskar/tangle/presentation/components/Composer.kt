@@ -26,23 +26,32 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.composer_across_all_memories
+import tangle.shared.generated.resources.composer_ask_ai
+import tangle.shared.generated.resources.composer_ask_placeholder
+import tangle.shared.generated.resources.composer_attach_file
+import tangle.shared.generated.resources.composer_drop_placeholder
+import tangle.shared.generated.resources.composer_mode_ask
+import tangle.shared.generated.resources.composer_mode_drop
+import tangle.shared.generated.resources.composer_save_note
+import tangle.shared.generated.resources.composer_saved_instantly
 
 enum class ComposerMode {
     DROP,
@@ -51,9 +60,9 @@ enum class ComposerMode {
 
 /**
  * Dual "Drop or Ask" Capsule:
- * - Drop Mode: Like WhatsApp Saved Messages ("Drop a note, link, receipt, or thought…")
- * - Ask Mode: 1-Tap Recall right from Home ("Ask AI across all memories…")
- * - Paperclip/attach file on left, sleek mode chips, and primary action on right.
+ * - Elevated paper card with whisper hairline and soft shadow
+ * - Drop Mode: instant capture with paperclip attach action
+ * - Ask Mode: 1-tap recall across all saved memories
  */
 @Composable
 fun Composer(
@@ -61,11 +70,12 @@ fun Composer(
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    activeMode: ComposerMode = ComposerMode.DROP,
+    onModeChange: (ComposerMode) -> Unit = {},
     placeholder: String? = null,
     onPickFile: (() -> Unit)? = null,
     onAskSubmit: ((String) -> Unit)? = null
 ) {
-    var activeMode by remember { mutableStateOf(ComposerMode.DROP) }
 
     val defaultDropPlaceholder = stringResource(Res.string.composer_drop_placeholder)
     val defaultAskPlaceholder = stringResource(Res.string.composer_ask_placeholder)
@@ -75,31 +85,40 @@ fun Composer(
         defaultAskPlaceholder
     }
 
+    val shape = RoundedCornerShape(22.dp)
+    val shadowColor = if (TangleTheme.colors.isDark) Color.Black.copy(alpha = 0.35f) else Color(0x12141417)
+    val borderBrush = if (activeMode == ComposerMode.ASK) {
+        TangleTheme.colors.askRimBrush
+    } else {
+        SolidColor(TangleTheme.colors.hairline)
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(TangleTheme.colors.surfaceSunken)
-            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+            .shadow(elevation = 2.dp, shape = shape, ambientColor = shadowColor, spotColor = shadowColor)
+            .clip(shape)
+            .background(TangleTheme.colors.surface)
+            .border(if (activeMode == ComposerMode.ASK) 1.dp else 0.5.dp, borderBrush, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // --- TOP ROW: INPUT FIELD & ACTIONS ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Paperclip/Attach icon (in Drop mode)
             if (onPickFile != null && activeMode == ComposerMode.DROP) {
+                val attachInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .padding(end = 6.dp)
+                        .padding(end = 10.dp)
                         .size(34.dp)
+                        .tanglePressScale(attachInteraction, pressedScale = 0.92f)
                         .clip(CircleShape)
-                        .background(TangleTheme.colors.surface)
-                        .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                        .background(TangleTheme.colors.surfaceSunken)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = attachInteraction,
                             indication = null,
                             role = Role.Button,
                             onClick = onPickFile
@@ -107,10 +126,10 @@ fun Composer(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = TangleIcons.Plus,
+                        imageVector = TangleIcons.Paperclip,
                         contentDescription = stringResource(Res.string.composer_attach_file),
                         tint = TangleTheme.colors.ink2,
-                        modifier = Modifier.size(TangleTheme.dimens.icon.sm)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -120,20 +139,18 @@ fun Composer(
                         .padding(end = 10.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(TangleTheme.colors.ink)
-                        .border(1.dp, TangleTheme.colors.hairline, CircleShape),
+                        .background(TangleTheme.colors.surfaceSunken),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = TangleIcons.Search,
+                        imageVector = TangleIcons.Ask,
                         contentDescription = stringResource(Res.string.composer_ask_ai),
-                        tint = TangleTheme.colors.onInk,
-                        modifier = Modifier.size(TangleTheme.dimens.icon.sm)
+                        tint = TangleTheme.colors.ink,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            // Text input field
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
@@ -165,20 +182,21 @@ fun Composer(
                 )
             }
 
-            // Primary Action Button (Send / Ask)
             AnimatedVisibility(
                 visible = value.isNotBlank(),
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
+                enter = fadeIn() + scaleIn(initialScale = 0.85f),
+                exit = fadeOut() + scaleOut(targetScale = 0.85f)
             ) {
+                val sendInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .padding(start = 8.dp)
-                        .size(36.dp)
+                        .size(34.dp)
+                        .tanglePressScale(sendInteraction, pressedScale = 0.92f)
                         .clip(CircleShape)
                         .background(TangleTheme.colors.ink)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = sendInteraction,
                             indication = null,
                             role = Role.Button,
                             onClick = {
@@ -205,77 +223,31 @@ fun Composer(
             }
         }
 
-        // --- BOTTOM ROW: DUAL MODE SWITCH & HELPER PILLS ---
+        // --- BOTTOM ROW: SEGMENTED MODE SWITCH & QUIET HINT ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Mode selector capsule
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(TangleTheme.colors.surface)
-                    .border(1.dp, TangleTheme.colors.hairline, CircleShape)
-                    .padding(2.dp),
+                    .background(TangleTheme.colors.surfaceSunken)
+                    .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Drop mode pill
-                val isDrop = activeMode == ComposerMode.DROP
-                val dropBg by animateColorAsState(
-                    targetValue = if (isDrop) TangleTheme.colors.ink else Color.Transparent,
-                    animationSpec = TangleSpring.ColorSnappy,
-                    label = "dropPillBg"
+                ComposerModePill(
+                    label = stringResource(Res.string.composer_mode_drop),
+                    selected = activeMode == ComposerMode.DROP,
+                    onClick = { onModeChange(ComposerMode.DROP) }
                 )
-                val dropColor by animateColorAsState(
-                    targetValue = if (isDrop) TangleTheme.colors.onInk else TangleTheme.colors.ink2,
-                    animationSpec = TangleSpring.ColorSnappy,
-                    label = "dropPillColor"
+                ComposerModePill(
+                    label = stringResource(Res.string.composer_mode_ask),
+                    selected = activeMode == ComposerMode.ASK,
+                    onClick = { onModeChange(ComposerMode.ASK) }
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(dropBg)
-                        .clickable { activeMode = ComposerMode.DROP }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(Res.string.composer_mode_drop),
-                        style = TangleTheme.typography.label,
-                        color = dropColor
-                    )
-                }
-
-                // Ask mode pill
-                val isAsk = activeMode == ComposerMode.ASK
-                val askBg by animateColorAsState(
-                    targetValue = if (isAsk) TangleTheme.colors.ink else Color.Transparent,
-                    animationSpec = TangleSpring.ColorSnappy,
-                    label = "askPillBg"
-                )
-                val askColor by animateColorAsState(
-                    targetValue = if (isAsk) TangleTheme.colors.onInk else TangleTheme.colors.ink2,
-                    animationSpec = TangleSpring.ColorSnappy,
-                    label = "askPillColor"
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(askBg)
-                        .clickable { activeMode = ComposerMode.ASK }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(Res.string.composer_mode_ask),
-                        style = TangleTheme.typography.label,
-                        color = askColor
-                    )
-                }
             }
 
-            // Helper text / hint
             Text(
                 text = if (activeMode == ComposerMode.DROP) {
                     stringResource(Res.string.composer_saved_instantly)
@@ -286,6 +258,46 @@ fun Composer(
                 color = TangleTheme.colors.ink3
             )
         }
+    }
+}
+
+@Composable
+private fun ComposerModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) TangleTheme.colors.ink else Color.Transparent,
+        animationSpec = TangleSpring.ColorSort,
+        label = "modePillBg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) TangleTheme.colors.onInk else TangleTheme.colors.ink2,
+        animationSpec = TangleSpring.ColorSort,
+        label = "modePillColor"
+    )
+
+    Box(
+        modifier = Modifier
+            .tanglePressScale(interactionSource, pressedScale = 0.95f)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = TangleTheme.typography.label,
+            color = textColor
+        )
     }
 }
 

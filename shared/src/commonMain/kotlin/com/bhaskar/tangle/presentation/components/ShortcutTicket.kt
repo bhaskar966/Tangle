@@ -36,19 +36,23 @@ import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.domain.tools.SpaceAction
 import com.bhaskar.tangle.domain.tools.SpaceActionType
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 
 /**
- * Custom Ticket Shape with circular side perforation notches
+ * Custom Ticket Shape with side perforation notches aligned cleanly at [notchOffsetYRatio]
+ * so the dashed perforation line sits between header metadata and primary payload.
  */
 class PerforatedTicketShape(
     private val cornerRadius: Float,
-    private val notchRadius: Float
+    private val notchRadius: Float,
+    private val notchOffsetYRatio: Float = 0.36f
 ) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density
     ): Outline {
+        val notchY = size.height * notchOffsetYRatio
         val baseCard = Path().apply {
             addRoundRect(
                 RoundRect(
@@ -66,9 +70,9 @@ class PerforatedTicketShape(
             addOval(
                 Rect(
                     left = -notchRadius,
-                    top = (size.height / 2f) - notchRadius,
+                    top = notchY - notchRadius,
                     right = notchRadius,
-                    bottom = (size.height / 2f) + notchRadius
+                    bottom = notchY + notchRadius
                 )
             )
         }
@@ -77,9 +81,9 @@ class PerforatedTicketShape(
             addOval(
                 Rect(
                     left = size.width - notchRadius,
-                    top = (size.height / 2f) - notchRadius,
+                    top = notchY - notchRadius,
                     right = size.width + notchRadius,
-                    bottom = (size.height / 2f) + notchRadius
+                    bottom = notchY + notchRadius
                 )
             )
         }
@@ -92,8 +96,8 @@ class PerforatedTicketShape(
 
 /**
  * Shortcut Action Ticket:
- * - Surface card with two 8 dp circular side notches (perforation)
- * - Tapping immediately triggers action (e.g. Copy PNR, Open link)
+ * - Surface stub with perforated side notches placed cleanly between header row and value
+ * - Sentence-case labels with tactile press feedback
  */
 @Composable
 fun ShortcutTicket(
@@ -102,24 +106,27 @@ fun ShortcutTicket(
     modifier: Modifier = Modifier
 ) {
     val cornerRadiusPx = 16.dp
-    val notchRadiusPx = 8.dp
-    val hairlineColor = TangleTheme.colors.hairline
+    val notchRadiusPx = 6.dp
+    val notchRatio = 0.35f
+    val hairlineColor = TangleTheme.colors.hairlineStrong
     val surfaceColor = TangleTheme.colors.surface
+    val interactionSource = remember { MutableInteractionSource() }
 
-    val (actionIcon, badgeText, defaultActionText) = when (action.actionType) {
-        SpaceActionType.OPEN_LINK -> Triple(TangleIcons.ExternalLink, "LINK", "Open Official Page")
-        SpaceActionType.REMINDER -> Triple(TangleIcons.Calendar, "CALENDAR", "Add to Calendar")
-        SpaceActionType.COPY_VALUE -> Triple(TangleIcons.Copy, "COPY", "Copy Code")
-        SpaceActionType.SUM_EXPENSES -> Triple(TangleIcons.Receipt, "TOTAL", "Sum Expenses")
-        SpaceActionType.SUMMARY_NOTE -> Triple(TangleIcons.FileText, "NOTE", "Summary Note")
+    val (actionIcon, defaultActionText) = when (action.actionType) {
+        SpaceActionType.OPEN_LINK -> TangleIcons.ExternalLink to "Open link"
+        SpaceActionType.REMINDER -> TangleIcons.Calendar to "Add reminder"
+        SpaceActionType.COPY_VALUE -> TangleIcons.Copy to "Copy value"
+        SpaceActionType.SUM_EXPENSES -> TangleIcons.Receipt to "Total expenses"
+        SpaceActionType.SUMMARY_NOTE -> TangleIcons.FileText to "Summary note"
     }
 
     Box(
         modifier = modifier
-            .width(200.dp)
-            .height(86.dp)
+            .width(196.dp)
+            .height(92.dp)
+            .tanglePressScale(interactionSource, pressedScale = 0.965f)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick
@@ -128,25 +135,24 @@ fun ShortcutTicket(
         Canvas(modifier = Modifier.matchParentSize()) {
             val cr = cornerRadiusPx.toPx()
             val nr = notchRadiusPx.toPx()
-            val shape = PerforatedTicketShape(cr, nr)
+            val shape = PerforatedTicketShape(cr, nr, notchRatio)
             val outline = shape.createOutline(size, layoutDirection, this)
 
             if (outline is Outline.Generic) {
                 drawPath(path = outline.path, color = surfaceColor)
-                drawPath(path = outline.path, color = hairlineColor, style = Stroke(width = 1.dp.toPx()))
+                drawPath(path = outline.path, color = hairlineColor, style = Stroke(width = 0.75.dp.toPx()))
 
-                // Dashed vertical separator between notches
-                val dashY = size.height / 2f
-                val dashLength = 4.dp.toPx()
-                val dashGap = 3.dp.toPx()
+                val dashY = size.height * notchRatio
+                val dashLength = 3.5.dp.toPx()
+                val dashGap = 3.5.dp.toPx()
                 var currentX = nr + 6.dp.toPx()
                 val maxX = size.width - nr - 6.dp.toPx()
                 while (currentX < maxX) {
                     drawLine(
-                        color = hairlineColor.copy(alpha = 0.6f),
+                        color = hairlineColor.copy(alpha = 0.75f),
                         start = Offset(currentX, dashY),
                         end = Offset((currentX + dashLength).coerceAtMost(maxX), dashY),
-                        strokeWidth = 1.dp.toPx()
+                        strokeWidth = 0.75.dp.toPx()
                     )
                     currentX += dashLength + dashGap
                 }
@@ -156,38 +162,35 @@ fun ShortcutTicket(
         Column(
             modifier = Modifier
                 .matchParentSize()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Icon(
                         imageVector = actionIcon,
-                        contentDescription = badgeText,
+                        contentDescription = action.label,
                         tint = TangleTheme.colors.ink2,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = action.label.uppercase(),
-                        style = TangleTheme.typography.diag,
+                        text = action.label,
+                        style = TangleTheme.typography.caption,
                         color = TangleTheme.colors.ink2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = badgeText,
-                    style = TangleTheme.typography.caption,
-                    color = TangleTheme.colors.ink3
-                )
             }
 
             val primaryDisplay = remember(action) {
@@ -200,27 +203,29 @@ fun ShortcutTicket(
                         clean.takeIf { it.isNotBlank() } ?: defaultActionText
                     }
                     SpaceActionType.REMINDER -> {
-                        if (action.payload.isNotBlank()) action.payload else "Set Reminder"
+                        if (action.payload.isNotBlank()) action.payload else "Set reminder"
                     }
                     else -> action.payload
                 }
             }
 
-            Text(
-                text = primaryDisplay,
-                style = TangleTheme.typography.title,
-                color = TangleTheme.colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = primaryDisplay,
+                    style = TangleTheme.typography.title,
+                    color = TangleTheme.colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            Text(
-                text = action.reasoning.ifBlank { defaultActionText },
-                style = TangleTheme.typography.caption,
-                color = TangleTheme.colors.ink3,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                Text(
+                    text = action.reasoning.ifBlank { defaultActionText },
+                    style = TangleTheme.typography.caption,
+                    color = TangleTheme.colors.ink3,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

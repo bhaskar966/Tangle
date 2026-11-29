@@ -16,9 +16,10 @@ import androidx.compose.ui.unit.dp
 
 @Immutable
 data class TangleShapes(
-    val sheet: Shape = RoundedCornerShape(32.dp),
-    val card: Shape = RoundedCornerShape(24.dp),
-    val inner: Shape = RoundedCornerShape(16.dp),
+    val sheet: Shape = RoundedCornerShape(28.dp),
+    val tile: Shape = RoundedCornerShape(22.dp),
+    val card: Shape = RoundedCornerShape(20.dp),
+    val inner: Shape = RoundedCornerShape(14.dp),
     val capsule: Shape = CircleShape,
     val circle: Shape = CircleShape
 )
@@ -46,14 +47,15 @@ fun TangleTheme(
             onSecondary = tangleColors.surface,
             secondaryContainer = tangleColors.surfaceSunken,
             onSecondaryContainer = tangleColors.ink,
-            tertiary = tangleColors.hairline,
+            tertiary = tangleColors.hairlineStrong,
             background = tangleColors.canvas,
             onBackground = tangleColors.ink,
             surface = tangleColors.surface,
             onSurface = tangleColors.ink,
             surfaceVariant = tangleColors.surfaceSunken,
             onSurfaceVariant = tangleColors.ink2,
-            outline = tangleColors.hairline,
+            surfaceContainerHigh = tangleColors.surfaceElevated,
+            outline = tangleColors.hairlineStrong,
             outlineVariant = tangleColors.hairline,
             error = tangleColors.danger,
             onError = DarkCanvas
@@ -68,14 +70,15 @@ fun TangleTheme(
             onSecondary = tangleColors.surface,
             secondaryContainer = tangleColors.surfaceSunken,
             onSecondaryContainer = tangleColors.ink,
-            tertiary = tangleColors.hairline,
+            tertiary = tangleColors.hairlineStrong,
             background = tangleColors.canvas,
             onBackground = tangleColors.ink,
             surface = tangleColors.surface,
             onSurface = tangleColors.ink,
             surfaceVariant = tangleColors.surfaceSunken,
             onSurfaceVariant = tangleColors.ink2,
-            outline = tangleColors.hairline,
+            surfaceContainerHigh = tangleColors.surfaceElevated,
+            outline = tangleColors.hairlineStrong,
             outlineVariant = tangleColors.hairline,
             error = tangleColors.danger,
             onError = LightCanvas

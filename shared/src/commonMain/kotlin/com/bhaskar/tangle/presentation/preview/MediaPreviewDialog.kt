@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +50,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,10 +60,12 @@ import com.bhaskar.tangle.domain.platform.ThumbnailBitmapCache
 import com.bhaskar.tangle.domain.platform.decodeImageBitmap
 import com.bhaskar.tangle.domain.platform.loadMediaPreview
 import com.bhaskar.tangle.domain.platform.thumbnailCacheKeyForItem
+import com.bhaskar.tangle.presentation.components.CircleIconButton
 import com.bhaskar.tangle.presentation.components.DotPulse
 import com.bhaskar.tangle.presentation.components.TangleIcons
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 import com.bhaskar.tangle.presentation.util.createClipEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -70,17 +73,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.Res
-import tangle.shared.generated.resources.btn_close
-import tangle.shared.generated.resources.preview_loading
-import tangle.shared.generated.resources.preview_subtitle_format
-import tangle.shared.generated.resources.preview_unavailable
+import tangle.shared.generated.resources.*
 
 /**
  * Media and Fragment Preview Bottom Sheet:
- * - 32 dp top radius sheet
- * - Displays Title, Summarized Description, Visual Preview (Image / Web og:image / PDF / Spreadsheet),
- *   and a "See Original" button to inspect the raw parsed webpage/document/OCR data.
+ * - Unified 28 dp top radius sheet chrome
+ * - Whisper hairlines, Geist Mono diagnostics for raw extract, tactile action pills
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,11 +118,11 @@ fun MediaPreviewSheet(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             containerColor = TangleTheme.colors.surface,
             contentColor = TangleTheme.colors.ink,
-            scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
+            scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x66141417),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairlineStrong) },
             modifier = modifier
         ) {
             MediaPreviewContent(
@@ -162,22 +160,23 @@ fun MediaPreviewContent(
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
-    var showOriginalData by remember(preview?.title) { mutableStateOf(false) }
+    var showOriginalData by rememberSaveable(preview?.title) { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
+    val gutter = TangleTheme.dimens.spacing.screenGutter
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TangleTheme.dimens.spacing.xl)
-            .padding(bottom = TangleTheme.dimens.spacing.xl)
+            .padding(horizontal = gutter)
+            .navigationBarsPadding()
+            .padding(bottom = 20.dp)
     ) {
-        // --- HEADER ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = preview?.title ?: stringResource(Res.string.preview_loading),
                     style = TangleTheme.typography.headline.copy(fontWeight = FontWeight.SemiBold),
@@ -185,25 +184,30 @@ fun MediaPreviewContent(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = stringResource(Res.string.preview_subtitle_format, preview?.subtitle ?: fallbackContentType),
                     style = TangleTheme.typography.caption,
                     color = TangleTheme.colors.ink2
                 )
             }
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label, color = TangleTheme.colors.ink)
-            }
+            CircleIconButton(
+                icon = TangleIcons.Close,
+                contentDescription = stringResource(Res.string.btn_close),
+                size = 36.dp,
+                iconSize = 16.dp,
+                containerColor = TangleTheme.colors.surfaceSunken,
+                borderColor = null,
+                onClick = onDismiss
+            )
         }
 
         HorizontalDivider(
-            thickness = 1.dp,
+            thickness = 0.5.dp,
             color = TangleTheme.colors.hairline,
-            modifier = Modifier.padding(vertical = TangleTheme.dimens.spacing.md)
+            modifier = Modifier.padding(vertical = 12.dp)
         )
 
-        // --- BODY ---
         val current = preview
         if (current == null) {
             Box(
@@ -212,7 +216,7 @@ fun MediaPreviewContent(
                     .height(200.dp),
                 contentAlignment = Alignment.Center
             ) {
-                DotPulse(modifier = Modifier.size(36.dp))
+                DotPulse(modifier = Modifier.size(32.dp))
             }
         } else {
             var bitmap by remember(current.imageBytes, preDecodedBitmap) {
@@ -236,17 +240,16 @@ fun MediaPreviewContent(
                     .fillMaxWidth()
                     .heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Visual Preview Well (Image, Fetched Web og:image, or Rendered PDF Page)
                 if (loadedBitmap != null) {
+                    val wellShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .clip(wellShape)
                             .background(TangleTheme.colors.surfaceSunken)
-                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                            .padding(TangleTheme.dimens.spacing.md),
+                            .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -256,25 +259,24 @@ fun MediaPreviewContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 280.dp)
-                                .clip(RoundedCornerShape(TangleTheme.dimens.radius.sm))
+                                .clip(RoundedCornerShape(10.dp))
                         )
                     }
                 }
 
-                // 2. Summarized Description / Overview Card (Always shown when available)
                 if (!summaryText.isNullOrBlank()) {
+                    val cardShape = RoundedCornerShape(16.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(cardShape)
                             .background(TangleTheme.colors.surfaceSunken)
-                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(16.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Summary & Description",
-                            style = TangleTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                            text = "Summary",
+                            style = TangleTheme.typography.label,
                             color = TangleTheme.colors.ink2
                         )
                         SelectionContainer {
@@ -295,13 +297,13 @@ fun MediaPreviewContent(
                                 current.signals.forEach { (label, detail) ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(CircleShape)
                                             .background(TangleTheme.colors.surface)
-                                            .border(0.5.dp, TangleTheme.colors.hairline, RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            text = "$label: $detail",
+                                            text = "$label · $detail",
                                             style = TangleTheme.typography.caption,
                                             color = TangleTheme.colors.ink2
                                         )
@@ -312,83 +314,84 @@ fun MediaPreviewContent(
                     }
                 }
 
-                // 3. Table preview for spreadsheets / CSVs
                 if (current.tableRows.isNotEmpty()) {
                     ReadOnlyTablePreview(rows = current.tableRows)
                 }
 
-                // 4. Action Row: "See Original" (Parsed Data) + "Open Webpage" (for links)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!rawOriginalText.isNullOrBlank()) {
-                        Box(
+                        val origInteraction = remember { MutableInteractionSource() }
+                        Row(
                             modifier = Modifier
+                                .tanglePressScale(origInteraction, pressedScale = 0.96f)
                                 .clip(CircleShape)
                                 .background(if (showOriginalData) TangleTheme.colors.ink else TangleTheme.colors.surfaceSunken)
-                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
-                                .clickable { showOriginalData = !showOriginalData }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .clickable(
+                                    interactionSource = origInteraction,
+                                    indication = null,
+                                    onClick = { showOriginalData = !showOriginalData }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = TangleIcons.FileText,
-                                    contentDescription = null,
-                                    tint = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (showOriginalData) "Hide Original Data" else "See Original",
-                                    style = TangleTheme.typography.label,
-                                    color = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink
-                                )
-                            }
+                            Icon(
+                                imageVector = TangleIcons.FileText,
+                                contentDescription = null,
+                                tint = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (showOriginalData) "Hide original" else "See original",
+                                style = TangleTheme.typography.label,
+                                color = if (showOriginalData) TangleTheme.colors.onInk else TangleTheme.colors.ink
+                            )
                         }
                     }
 
                     if (!current.sourceUrl.isNullOrBlank()) {
-                        Box(
+                        val linkInteraction = remember { MutableInteractionSource() }
+                        Row(
                             modifier = Modifier
+                                .tanglePressScale(linkInteraction, pressedScale = 0.96f)
                                 .clip(CircleShape)
                                 .background(TangleTheme.colors.surfaceSunken)
-                                .border(1.dp, TangleTheme.colors.hairline, CircleShape)
-                                .clickable { runCatching { uriHandler.openUri(current.sourceUrl) } }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .clickable(
+                                    interactionSource = linkInteraction,
+                                    indication = null,
+                                    onClick = { runCatching { uriHandler.openUri(current.sourceUrl) } }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = TangleIcons.ExternalLink,
-                                    contentDescription = "Open Original Link",
-                                    tint = TangleTheme.colors.accentPrimary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Open Webpage",
-                                    style = TangleTheme.typography.label,
-                                    color = TangleTheme.colors.ink
-                                )
-                            }
+                            Icon(
+                                imageVector = TangleIcons.ExternalLink,
+                                contentDescription = "Open Original Link",
+                                tint = TangleTheme.colors.ink,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Open page",
+                                style = TangleTheme.typography.label,
+                                color = TangleTheme.colors.ink
+                            )
                         }
                     }
                 }
 
-                // 5. Expandable "See Original" Parsed Data Inspector
                 AnimatedVisibility(visible = showOriginalData && !rawOriginalText.isNullOrBlank()) {
+                    val rawShape = RoundedCornerShape(16.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                            .clip(rawShape)
                             .background(TangleTheme.colors.surfaceSunken)
-                            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                            .padding(TangleTheme.dimens.spacing.md),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -397,8 +400,8 @@ fun MediaPreviewContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Original Parsed Data",
-                                style = TangleTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                text = "Extracted text",
+                                style = TangleTheme.typography.label,
                                 color = TangleTheme.colors.ink2
                             )
                             Box(
@@ -416,9 +419,9 @@ fun MediaPreviewContent(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (copiedFeedback) "Copied" else "Copy Raw",
+                                    text = if (copiedFeedback) "Copied" else "Copy",
                                     style = TangleTheme.typography.caption,
-                                    color = TangleTheme.colors.ink
+                                    color = if (copiedFeedback) TangleTheme.colors.success else TangleTheme.colors.ink
                                 )
                             }
                         }
@@ -428,9 +431,7 @@ fun MediaPreviewContent(
                             SelectionContainer {
                                 Text(
                                     text = originalText,
-                                    style = TangleTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace
-                                    ),
+                                    style = TangleTheme.typography.diag,
                                     color = TangleTheme.colors.ink
                                 )
                             }
@@ -446,9 +447,7 @@ fun MediaPreviewContent(
                                     SelectionContainer {
                                         Text(
                                             text = chunk,
-                                            style = TangleTheme.typography.bodySmall.copy(
-                                                fontFamily = FontFamily.Monospace
-                                            ),
+                                            style = TangleTheme.typography.diag,
                                             color = TangleTheme.colors.ink
                                         )
                                     }
@@ -462,7 +461,7 @@ fun MediaPreviewContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = TangleTheme.dimens.spacing.xxl),
+                            .padding(vertical = 24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -511,7 +510,7 @@ private fun ReadOnlyTablePreview(rows: List<List<String>>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                .border(0.5.dp, borderColor, RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
         ) {
             displayRows.forEachIndexed { rowIdx, row ->
@@ -537,7 +536,7 @@ private fun ReadOnlyTablePreview(rows: List<List<String>>) {
                                 Text(
                                     text = cellValue,
                                     style = if (isHeader) {
-                                        TangleTheme.typography.label.copy(fontWeight = FontWeight.Bold)
+                                        TangleTheme.typography.label.copy(fontWeight = FontWeight.SemiBold)
                                     } else {
                                         TangleTheme.typography.bodySmall
                                     },
@@ -554,7 +553,7 @@ private fun ReadOnlyTablePreview(rows: List<List<String>>) {
         if (rows.size > 60) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Showing first 60 of ${rows.size} rows • Tap See Original for full data",
+                text = "Showing first 60 of ${rows.size} rows · Tap See original for full data",
                 style = TangleTheme.typography.caption,
                 color = TangleTheme.colors.ink2
             )
@@ -575,7 +574,7 @@ fun MediaPreviewTextPreview() {
     TangleTheme(darkTheme = false) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             MediaPreviewContent(
                 preview = samplePreview,
@@ -602,7 +601,7 @@ fun MediaPreviewTablePreview() {
     TangleTheme(darkTheme = false) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             MediaPreviewContent(
                 preview = samplePreview,
@@ -625,7 +624,7 @@ fun MediaPreviewDarkPreview() {
     TangleTheme(darkTheme = true) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             MediaPreviewContent(
                 preview = samplePreview,
@@ -641,7 +640,7 @@ fun MediaPreviewLoadingPreview() {
     TangleTheme(darkTheme = false) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             MediaPreviewContent(
                 preview = null,

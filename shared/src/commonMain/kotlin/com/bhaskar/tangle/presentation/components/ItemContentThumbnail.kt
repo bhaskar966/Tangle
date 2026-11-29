@@ -34,8 +34,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -46,8 +44,6 @@ import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.ExtractionStatus
 import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
-import com.bhaskar.tangle.domain.util.getCurrentInstant
-import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.domain.model.detectedAmount
 import com.bhaskar.tangle.domain.model.documentBadgeLabel
 import com.bhaskar.tangle.domain.model.documentPreviewLines
@@ -59,88 +55,25 @@ import com.bhaskar.tangle.domain.model.webDomain
 import com.bhaskar.tangle.domain.platform.ThumbnailBitmapCache
 import com.bhaskar.tangle.domain.platform.loadThumbnailBitmapForItem
 import com.bhaskar.tangle.domain.platform.thumbnailCacheKeyForItem
+import com.bhaskar.tangle.domain.util.getCurrentInstant
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 
-private val THUMB_INNER_SHAPE = RoundedCornerShape(8.dp)
-private val THUMB_PILL_SHAPE = RoundedCornerShape(8.dp)
-private val THUMB_BADGE_BG = Color(0xB8141413)
+private val THUMB_INNER_SHAPE = RoundedCornerShape(10.dp)
+private val THUMB_BADGE_BG = Color(0xA6141417)
 private val THUMB_BADGE_BORDER = Color.White.copy(alpha = 0.14f)
 
-private val THUMB_BADGE_STYLE = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Normal,
-    fontSize = 11.sp,
-    lineHeight = 14.sp,
-    letterSpacing = 0.sp
-)
-
-private val THUMB_CELL_HEADER_STYLE = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 9.sp,
-    lineHeight = 12.sp
-)
-
-private val THUMB_CELL_BODY_STYLE = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Normal,
-    fontSize = 9.sp,
-    lineHeight = 12.sp
-)
-
-private val THUMB_SHEET_TITLE_STYLE = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Bold,
-    fontSize = 17.sp,
-    lineHeight = 22.sp,
-    letterSpacing = (-0.2).sp
-)
-
-private val THUMB_SHEET_META_STYLE = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Normal,
-    fontSize = 8.5.sp,
-    lineHeight = 11.sp
-)
-
-private val THUMB_SHEET_BODY_STYLE = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Normal,
-    fontSize = 9.5.sp,
-    lineHeight = 11.5.sp,
-    letterSpacing = 0.2.sp
-)
-
-private val THUMB_NOTE_LABEL_STYLE = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Normal,
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    letterSpacing = 0.2.sp
-)
-
-private val THUMB_NOTE_BODY_STYLE = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Normal,
-    fontSize = 9.5.sp,
-    lineHeight = 11.5.sp,
-    letterSpacing = 0.2.sp
-)
-
 /**
- * Universal Content-Aware Thumbnail for Item Cards.
- * - Renders actual bitmap for Images, Web Links with fetched og:image, or rendered PDF pages.
- * - Renders a miniature Row-Column Spreadsheet Grid (4–9 data cells) for XLSX/CSV spreadsheets.
- * - Renders a miniature Paper Document Page (first 4–5 lines) for PDF/DOCX documents.
- * - Renders a miniature Browser Preview Frame for Web Links without an og:image.
- * - Renders a Receipt Stub or Lined Note Page for Receipts and Notes.
+ * Universal Content-Aware Thumbnail for Item Cards:
+ * - Uses TangleTheme.typography tokens throughout (zero hardcoded system styles)
+ * - Clean tonal layering (`surface` paper inside `surfaceSunken` well, zero border soup)
+ * - Authentic domain/document headers (no fake OS window dots)
  */
 @Composable
 fun ItemContentThumbnail(
     item: Item,
     modifier: Modifier = Modifier,
     height: Dp = 112.dp,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 12.dp,
     showOverlayBadges: Boolean = true
 ) {
     val uriHandler = LocalUriHandler.current
@@ -168,11 +101,10 @@ fun ItemContentThumbnail(
             .height(height)
             .clip(shape)
             .background(TangleTheme.colors.surfaceSunken)
-            .border(0.75.dp, TangleTheme.colors.hairline, shape)
+            .border(0.5.dp, TangleTheme.colors.hairline, shape)
     ) {
         val currentBitmap = imageBitmap
         when {
-            // 1. Real Bitmap Thumbnail (only when we actually have an Image or Fetched Web og:image)
             currentBitmap != null -> {
                 Image(
                     bitmap = currentBitmap,
@@ -182,12 +114,13 @@ fun ItemContentThumbnail(
                 )
             }
 
-            // 2. Spreadsheet Row-Column Miniature Matrix (4–9 data points populated at runtime)
             isSheet -> {
-                SpreadsheetThumbnailGrid(cells = item.spreadsheetPreviewCells)
+                SpreadsheetThumbnailGrid(
+                    cells = item.spreadsheetPreviewCells,
+                    hasTopOverlay = showOverlayBadges
+                )
             }
 
-            // 3. PDF / DOCX Miniature Document Sheet (first 4–5 lines)
             item.isDocumentSheet -> {
                 DocumentSheetThumbnail(
                     lines = item.documentPreviewLines,
@@ -196,44 +129,43 @@ fun ItemContentThumbnail(
                 )
             }
 
-            // 4. Web Link / Article Miniature Browser Card (when no og:image available)
             webUrl != null -> {
                 WebPageFallbackThumbnail(
                     domain = webDomain ?: "web",
-                    lines = item.documentPreviewLines
+                    lines = item.documentPreviewLines,
+                    hasTopOverlay = showOverlayBadges
                 )
             }
 
-            // 5. Receipt / Currency Callout Thumbnail
             item.detectedAmount != null -> {
                 ReceiptStubThumbnail(
                     amount = item.detectedAmount.orEmpty(),
-                    lines = item.documentPreviewLines
+                    lines = item.documentPreviewLines,
+                    hasTopOverlay = showOverlayBadges
                 )
             }
 
-            // 6. Text Note Miniature Sheet (first 4–5 lines)
             else -> {
                 NoteSheetThumbnail(
                     lines = item.documentPreviewLines,
-                    isFailed = item.extractionStatus == ExtractionStatus.FAILED
+                    isFailed = item.extractionStatus == ExtractionStatus.FAILED,
+                    hasTopOverlay = showOverlayBadges
                 )
             }
         }
 
-        // Top-Left Type / Domain Pill & Top-Right External Link
         if (showOverlayBadges) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .clip(THUMB_PILL_SHAPE)
+                    .padding(7.dp)
+                    .clip(CircleShape)
                     .background(THUMB_BADGE_BG)
-                    .border(0.5.dp, THUMB_BADGE_BORDER, THUMB_PILL_SHAPE)
+                    .border(0.5.dp, THUMB_BADGE_BORDER, CircleShape)
             ) {
                 if (webUrl != null) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -241,11 +173,11 @@ fun ItemContentThumbnail(
                             imageVector = TangleIcons.Globe,
                             contentDescription = "Web Link",
                             tint = Color.White,
-                            modifier = Modifier.size(11.dp)
+                            modifier = Modifier.size(10.dp)
                         )
                         Text(
                             text = webDomain ?: "WEB",
-                            style = THUMB_BADGE_STYLE,
+                            style = TangleTheme.typography.diag.copy(fontSize = 10.sp, lineHeight = 12.sp),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -259,9 +191,9 @@ fun ItemContentThumbnail(
                     }
                     Text(
                         text = label,
-                        style = THUMB_BADGE_STYLE,
+                        style = TangleTheme.typography.diag.copy(fontSize = 10.sp, lineHeight = 12.sp),
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -270,7 +202,7 @@ fun ItemContentThumbnail(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
+                        .padding(7.dp)
                         .size(24.dp)
                         .clip(CircleShape)
                         .background(THUMB_BADGE_BG)
@@ -282,7 +214,7 @@ fun ItemContentThumbnail(
                         imageVector = TangleIcons.ExternalLink,
                         contentDescription = "Open Webpage",
                         tint = Color.White,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
             }
@@ -291,21 +223,23 @@ fun ItemContentThumbnail(
 }
 
 @Composable
-private fun SpreadsheetThumbnailGrid(cells: List<List<String>>) {
+private fun SpreadsheetThumbnailGrid(
+    cells: List<List<String>>,
+    hasTopOverlay: Boolean
+) {
     val colCount = (cells.maxOfOrNull { it.size } ?: 3).coerceIn(2, 3)
     val rows = cells.take(4)
     val rowCount = rows.size.coerceAtLeast(1)
     val hairlineColor = TangleTheme.colors.hairline
-    val headerFill = TangleTheme.colors.surfaceSunken
-    val altRowFill = TangleTheme.colors.surfaceSunken.copy(alpha = 0.35f)
+    val headerFill = TangleTheme.colors.surfaceSunken.copy(alpha = 0.7f)
+    val altRowFill = TangleTheme.colors.surfaceSunken.copy(alpha = 0.3f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 8.dp, end = 8.dp, top = 28.dp, bottom = 8.dp)
+            .padding(start = 8.dp, end = 8.dp, top = if (hasTopOverlay) 28.dp else 8.dp, bottom = 8.dp)
             .clip(THUMB_INNER_SHAPE)
             .background(TangleTheme.colors.surface)
-            .border(0.75.dp, hairlineColor, THUMB_INNER_SHAPE)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val rowHeight = size.height / rowCount
@@ -329,6 +263,16 @@ private fun SpreadsheetThumbnailGrid(cells: List<List<String>>) {
             }
         }
 
+        val cellHeaderStyle = TangleTheme.typography.diag.copy(
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        val cellBodyStyle = TangleTheme.typography.diag.copy(
+            fontSize = 10.sp,
+            lineHeight = 12.sp
+        )
+
         Column(modifier = Modifier.fillMaxSize()) {
             rows.forEachIndexed { rowIdx, row ->
                 val isHeader = rowIdx == 0
@@ -342,7 +286,7 @@ private fun SpreadsheetThumbnailGrid(cells: List<List<String>>) {
                         val value = row.getOrNull(colIdx).orEmpty().ifBlank { "—" }
                         Text(
                             text = value,
-                            style = if (isHeader) THUMB_CELL_HEADER_STYLE else THUMB_CELL_BODY_STYLE,
+                            style = if (isHeader) cellHeaderStyle else cellBodyStyle,
                             color = if (isHeader) TangleTheme.colors.ink else TangleTheme.colors.ink2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -368,16 +312,15 @@ private fun DocumentSheetThumbnail(
         modifier = Modifier
             .fillMaxSize()
             .padding(
-                start = 12.dp,
-                end = 12.dp,
+                start = 10.dp,
+                end = 10.dp,
                 top = if (hasTopOverlay) 28.dp else 8.dp,
                 bottom = 8.dp
             )
             .clip(THUMB_INNER_SHAPE)
             .background(TangleTheme.colors.surface)
-            .border(0.75.dp, TangleTheme.colors.hairline, THUMB_INNER_SHAPE)
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -386,24 +329,23 @@ private fun DocumentSheetThumbnail(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.42f)
+                    .fillMaxWidth(0.38f)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(TangleTheme.colors.accentPrimary.copy(alpha = 0.6f))
+                    .background(TangleTheme.colors.ink.copy(alpha = 0.18f))
             )
             Text(
                 text = badgeLabel,
-                style = THUMB_SHEET_META_STYLE,
+                style = TangleTheme.typography.diag.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 color = TangleTheme.colors.ink3
             )
         }
         HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
-        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = bodyText,
-            style = THUMB_SHEET_BODY_STYLE,
+            style = TangleTheme.typography.caption.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             color = TangleTheme.colors.ink2,
-            maxLines = 4,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -412,30 +354,32 @@ private fun DocumentSheetThumbnail(
 @Composable
 private fun WebPageFallbackThumbnail(
     domain: String,
-    lines: List<String>
+    lines: List<String>,
+    hasTopOverlay: Boolean
 ) {
     val bodyText = remember(lines) { lines.take(3).joinToString("\n") }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 10.dp, end = 10.dp, top = 30.dp, bottom = 8.dp)
+            .padding(start = 10.dp, end = 10.dp, top = if (hasTopOverlay) 28.dp else 8.dp, bottom = 8.dp)
             .clip(THUMB_INNER_SHAPE)
             .background(TangleTheme.colors.surface)
-            .border(0.75.dp, TangleTheme.colors.hairline, THUMB_INNER_SHAPE)
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(TangleTheme.colors.danger.copy(alpha = 0.6f)))
-            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(TangleTheme.colors.warning.copy(alpha = 0.6f)))
-            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(TangleTheme.colors.success.copy(alpha = 0.6f)))
-            Spacer(modifier = Modifier.size(2.dp))
+            Icon(
+                imageVector = TangleIcons.Globe,
+                contentDescription = null,
+                tint = TangleTheme.colors.ink3,
+                modifier = Modifier.size(11.dp)
+            )
             Text(
                 text = domain,
-                style = THUMB_SHEET_META_STYLE,
+                style = TangleTheme.typography.diag.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 color = TangleTheme.colors.ink3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -444,7 +388,7 @@ private fun WebPageFallbackThumbnail(
         HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
         Text(
             text = bodyText,
-            style = THUMB_SHEET_BODY_STYLE,
+            style = TangleTheme.typography.caption.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             color = TangleTheme.colors.ink2,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
@@ -455,29 +399,30 @@ private fun WebPageFallbackThumbnail(
 @Composable
 private fun ReceiptStubThumbnail(
     amount: String,
-    lines: List<String>
+    lines: List<String>,
+    hasTopOverlay: Boolean
 ) {
     val bodyText = remember(lines) { lines.take(2).joinToString("\n") }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 8.dp)
+            .padding(start = 10.dp, end = 10.dp, top = if (hasTopOverlay) 28.dp else 8.dp, bottom = 8.dp)
             .clip(THUMB_INNER_SHAPE)
             .background(TangleTheme.colors.surface)
-            .border(0.75.dp, TangleTheme.colors.hairline, THUMB_INNER_SHAPE)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = amount,
-            style = THUMB_SHEET_TITLE_STYLE,
+            style = TangleTheme.typography.numeralSans,
             color = TangleTheme.colors.ink,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
         Text(
             text = bodyText,
-            style = THUMB_SHEET_META_STYLE,
+            style = TangleTheme.typography.caption.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
             color = TangleTheme.colors.ink2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -488,7 +433,8 @@ private fun ReceiptStubThumbnail(
 @Composable
 private fun NoteSheetThumbnail(
     lines: List<String>,
-    isFailed: Boolean
+    isFailed: Boolean,
+    hasTopOverlay: Boolean
 ) {
     if (isFailed) {
         Box(
@@ -506,8 +452,8 @@ private fun NoteSheetThumbnail(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "Needs Caption",
-                    style = THUMB_NOTE_LABEL_STYLE,
+                    text = "Couldn't read",
+                    style = TangleTheme.typography.caption,
                     color = TangleTheme.colors.danger
                 )
             }
@@ -517,15 +463,14 @@ private fun NoteSheetThumbnail(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 8.dp)
+                .padding(start = 10.dp, end = 10.dp, top = if (hasTopOverlay) 28.dp else 8.dp, bottom = 8.dp)
                 .clip(THUMB_INNER_SHAPE)
-                .background(TangleTheme.colors.surface.copy(alpha = 0.9f))
-                .border(0.5.dp, TangleTheme.colors.hairline, THUMB_INNER_SHAPE)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .background(TangleTheme.colors.surface)
+                .padding(horizontal = 9.dp, vertical = 7.dp)
         ) {
             Text(
                 text = bodyText,
-                style = THUMB_NOTE_BODY_STYLE,
+                style = TangleTheme.typography.caption.copy(fontSize = 10.5.sp, lineHeight = 13.5.sp),
                 color = TangleTheme.colors.ink,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis

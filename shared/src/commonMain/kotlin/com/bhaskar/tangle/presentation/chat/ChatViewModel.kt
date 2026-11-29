@@ -89,6 +89,9 @@ class ChatViewModel(
             is ChatIntent.SendMessage -> sendMessage(intent.text)
             is ChatIntent.SendInitialPrompt -> sendInitialPromptIfPresent(intent.text)
             is ChatIntent.ClearChat -> clearChat()
+            is ChatIntent.UpdateInputText -> _state.update { it.copy(inputText = intent.text) }
+            is ChatIntent.OpenPreview -> _state.update { it.copy(previewItemId = intent.itemId) }
+            ChatIntent.DismissPreview -> _state.update { it.copy(previewItemId = null) }
         }
     }
 
@@ -124,6 +127,7 @@ class ChatViewModel(
         val userMsgId = Uuid.random().toString()
         _state.update {
             it.copy(
+                inputText = "",
                 messages = it.messages + ChatMessage(id = userMsgId, text = trimmed, isFromUser = true),
                 isThinking = true
             )

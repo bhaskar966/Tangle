@@ -44,11 +44,11 @@
     <string name="inbox_search_placeholder">Search inbox fragments...</string>
     <string name="inbox_empty_title">No fragments yet</string>
     <string name="inbox_empty_desc">Drop files, paste notes, or use Quick Capture to start tangling.</string>
-    <string name="inbox_empty_table_title">Your table is empty.</string>
-    <string name="inbox_empty_table_desc">Drop a receipt, screenshot or note. Tangle will sort it.</string>
-    <string name="inbox_load_sample_memories">Load 8 Sample Memories</string>
-    <string name="inbox_load_sample_dataset">Load Sample Dataset (8 Items)</string>
-    <string name="inbox_recluster_all">Re-cluster All Items</string>
+    <string name="inbox_empty_table_title">Your table is empty</string>
+    <string name="inbox_empty_table_desc">Drop a receipt, screenshot, link, or note. Tangle sorts it on device.</string>
+    <string name="inbox_load_sample_memories">Try sample items</string>
+    <string name="inbox_load_sample_dataset">Load sample items (8)</string>
+    <string name="inbox_recluster_all">Re-sort all items</string>
     <string name="inbox_all">All</string>
     <string name="inbox_unsorted">Unsorted</string>
     <string name="inbox_needs_caption">Needs Caption</string>
@@ -83,9 +83,9 @@
     <string name="spaces_new_button">New Space</string>
     <string name="spaces_empty_title">No spaces yet</string>
     <string name="spaces_empty_desc">Ingest items or create a new Space to organize your fragments.</string>
-    <string name="spaces_empty_woven_title">No spaces woven yet</string>
-    <string name="spaces_empty_woven_desc">Add fragments in Inbox or create a curated Space to start weaving your constellation.</string>
-    <string name="spaces_create_first">+ Create First Space</string>
+    <string name="spaces_empty_woven_title">No Spaces yet</string>
+    <string name="spaces_empty_woven_desc">Drop notes or files in Inbox, or create a Space to begin organizing.</string>
+    <string name="spaces_create_first">Create first Space</string>
     <string name="space_create_title">Create Space</string>
     <string name="space_create_name_label">Space Name</string>
     <string name="space_create_desc_label">Description (optional)</string>
@@ -98,7 +98,7 @@
     <string name="spaces_select_target_space">Select target Space to absorb items:</string>
     <string name="spaces_target_item_count_format">%1$s (%2$d items)</string>
     <string name="spaces_updated_recently">Updated recently</string>
-    <string name="spaces_hero_meta_format">Updated recently · %1$d items</string>
+    <string name="spaces_hero_meta_format">%1$d memories · Sorted on device</string>
     <string name="space_empty">Empty space</string>
     <string name="space_items_count">%1$d items</string>
 
@@ -108,10 +108,10 @@
     <string name="space_detail_chat_button">Chat with Space</string>
     <string name="space_detail_uncluster">Uncluster</string>
     <string name="space_detail_empty">No items in this Space yet</string>
-    <string name="space_detail_scoped_chat">Scoped Chat</string>
-    <string name="space_detail_items_count_chip">▣ %1$d items</string>
+    <string name="space_detail_scoped_chat">Ask Space</string>
+    <string name="space_detail_items_count_chip">%1$d items</string>
     <string name="space_detail_items_format">Items · %1$d</string>
-    <string name="space_detail_updated_recently">📅 Updated recently</string>
+    <string name="space_detail_updated_recently">Updated recently</string>
     <string name="space_detail_item_deleted">Item removed</string>
     <string name="space_detail_action_copied">Copied to clipboard</string>
     <string name="space_detail_copy_value">Copy Value</string>
@@ -251,8 +251,8 @@
     <string name="peer_sharing_ai_badge">Sharing AI</string>
     <string name="peer_sync_peer_badge">Sync Peer</string>
     <string name="peer_peer_card_desc_format">%1$s:%2$d · %3$s · %4$d Spaces, %5$d Items</string>
-    <string name="peer_advanced_title_expanded">▾ Advanced P2P Mesh &amp; Device Sync</string>
-    <string name="peer_advanced_title_collapsed">▸ Advanced P2P Mesh &amp; Device Sync</string>
+    <string name="peer_advanced_title_expanded">Advanced mesh &amp; manual IP</string>
+    <string name="peer_advanced_title_collapsed">Advanced mesh &amp; manual IP</string>
     <string name="btn_hide">Hide</string>
     <string name="btn_show">Show</string>
     <string name="peer_lan_endpoint_format">LAN Endpoint: %1$s:%2$d</string>
@@ -270,8 +270,8 @@
     <string name="cluster_explain_why_here">Why here</string>
     <string name="cluster_explain_subtitle">Explainable on-device neural &amp; symbolic clustering provenance.</string>
     <string name="cluster_explain_no_explanation">No explanation recorded for this item.</string>
-    <string name="cluster_explain_decision_method_header">DECISION METHOD</string>
-    <string name="cluster_explain_matched_signals_header">MATCHED SIGNALS</string>
+    <string name="cluster_explain_decision_method_header">How it was sorted</string>
+    <string name="cluster_explain_matched_signals_header">Matched signals</string>
     <string name="cluster_explain_no_signals">No specific signals recorded.</string>
     <string name="cluster_explain_confidence_label">Confidence Score</string>
     <string name="cluster_explain_reason_label">Why this space?</string>
@@ -285,7 +285,7 @@
     <string name="composer_ask_ai">Ask AI</string>
     <string name="composer_save_note">Save Note</string>
     <string name="composer_mode_drop">Drop</string>
-    <string name="composer_mode_ask">Ask AI ➔</string>
+    <string name="composer_mode_ask">Ask</string>
     <string name="composer_saved_instantly">Saved instantly</string>
     <string name="composer_across_all_memories">Across all memories</string>
     <string name="ask_bar_placeholder">Ask anything…</string>

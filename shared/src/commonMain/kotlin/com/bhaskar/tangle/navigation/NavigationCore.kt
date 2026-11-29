@@ -8,16 +8,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 import kotlin.reflect.KClass
 
 /**
@@ -84,14 +83,15 @@ inline fun <T : Any> entryProvider(
  */
 class TopLevelBackStack<T : Any>(private val startKey: T) {
 
-    private var topLevelStacks: LinkedHashMap<T, SnapshotStateList<T>> = linkedMapOf(
-        startKey to mutableStateListOf(startKey)
+    private var topLevelStacks: LinkedHashMap<T, MutableList<T>> = linkedMapOf(
+        startKey to mutableListOf(startKey)
     )
 
-    var topLevelKey by mutableStateOf(startKey)
+    var topLevelKey: T = startKey
         private set
 
-    val backStack = mutableStateListOf(startKey)
+    var backStack: List<T> = listOf(startKey)
+        private set
 
     val currentKey: T
         get() = backStack.lastOrNull() ?: startKey
@@ -100,13 +100,12 @@ class TopLevelBackStack<T : Any>(private val startKey: T) {
         get() = backStack.size > 1
 
     private fun updateBackStack() {
-        backStack.clear()
-        backStack.addAll(topLevelStacks.flatMap { it.value })
+        backStack = topLevelStacks.values.flatten()
     }
 
     fun addTopLevel(key: T) {
         if (topLevelStacks[key] == null) {
-            topLevelStacks[key] = mutableStateListOf(key)
+            topLevelStacks[key] = mutableListOf(key)
         } else {
             topLevelStacks.apply {
                 remove(key)?.let { put(key, it) }
@@ -135,7 +134,8 @@ class TopLevelBackStack<T : Any>(private val startKey: T) {
 
 /**
  * Navigation 3 NavDisplay (`recipes/basic.md`, `recipes/animations.md`): renders the top key from
- * `backStack` with `rememberSaveableStateHolder`, per-entry `metadata` transition overrides, and system Back handling.
+ * `backStack` with `rememberSaveableStateHolder`, per-entry `metadata` transition overrides,
+ * cleanup of popped entry states, and system Back handling.
  */
 @Composable
 fun <T : Any> NavDisplay(
@@ -155,6 +155,23 @@ fun <T : Any> NavDisplay(
     var previousBackStackSize by remember { mutableIntStateOf(backStack.size) }
     val isPop = backStack.size < previousBackStackSize
     SideEffect { previousBackStackSize = backStack.size }
+
+    val seenContentKeys = remember { mutableSetOf<Any>() }
+    val currentContentKeys = backStack.map { it.toString() }.toSet()
+    LaunchedEffect(currentContentKeys) {
+        val removedKeys = seenContentKeys - currentContentKeys
+        seenContentKeys.clear()
+        seenContentKeys.addAll(currentContentKeys)
+        if (removedKeys.isNotEmpty()) {
+            delay(300L)
+            val activeKeysAfterDelay = backStack.map { it.toString() }.toSet()
+            removedKeys.forEach { key ->
+                if (key !in activeKeysAfterDelay) {
+                    saveableStateHolder.removeState(key)
+                }
+            }
+        }
+    }
 
     PlatformBackHandler(enabled = backStack.size > 1, onBack = onBack)
 

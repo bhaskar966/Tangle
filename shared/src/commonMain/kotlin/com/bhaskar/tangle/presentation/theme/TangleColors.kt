@@ -8,44 +8,54 @@ import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
 
 // ============================================================================
-// Tangle Neutrals: Paper and Ink
+// Tangle Neutrals: Archival Paper and Obsidian Basalt
 // ============================================================================
 
 // Light Palette (Warm Archival Paper)
-val LightCanvas = Color(0xFFF1F0EC)
+val LightCanvas = Color(0xFFF4F3EF)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceSunken = Color(0xFFE7E5E0)
-val LightHairline = Color(0xFFC9C6BE) // 1dp structural divider/card edge
-val LightInk = Color(0xFF16161A) // Primary text & action fill (15.8:1 on canvas)
-val LightInk2 = Color(0xFF4E4F57) // Secondary text (7.14:1 on canvas)
-val LightInk3 = Color(0xFF63646C) // Timestamps, hints (>= 4.67 on canvas)
-val LightOnInk = Color(0xFFF1F0EC) // Text on ink action fill
-val LightMeterOff = Color(0xFF8E8F96) // Inactive dots in meter (3.22:1 on surface)
-val LightDanger = Color(0xFFB42318) // Delete, failed (>= 5.22:1)
-val LightSuccess = Color(0xFF256B2A) // Synced, done (>= 5.19:1)
+val LightSurfaceElevated = Color(0xFFFFFFFF)
+val LightSurfaceSunken = Color(0xFFECEAE4)
+val LightHairline = Color(0x1416161A) // 8% whisper hairline for calm structure
+val LightHairlineStrong = Color(0x2616161A) // 15% interactive input / focus border
+val LightInk = Color(0xFF141417) // Primary text & action fill
+val LightInk2 = Color(0xFF52535B) // Secondary text
+val LightInk3 = Color(0xFF6E6F78) // Timestamps, hints (neutral surfaces only)
+val LightOnInk = Color(0xFFF6F5F2) // Text on ink action fill
+val LightMeterOff = Color(0xFF91929A) // Inactive dots in meter (>= 3:1 non-text)
+val LightDanger = Color(0xFFB92B22) // Delete, failed
+val LightSuccess = Color(0xFF226B31) // Synced, done
+val LightWarning = Color(0xFFB36212) // Caution
 
-// Dark Palette (Deep Basalt)
-val DarkCanvas = Color(0xFF0E0E10)
-val DarkSurface = Color(0xFF19191C)
-val DarkSurfaceSunken = Color(0xFF232327)
-val DarkHairline = Color(0xFF3A3A40)
-val DarkInk = Color(0xFFF1F0EC) // Primary text & action fill (16.9:1 on canvas)
-val DarkInk2 = Color(0xFFAEAFB6) // Secondary text (8.82:1 on canvas)
-val DarkInk3 = Color(0xFF8A8B93) // Timestamps, hints (>= 4.62 on canvas)
-val DarkOnInk = Color(0xFF16161A) // Text on ink action fill
-val DarkMeterOff = Color(0xFF6E6F77) // Inactive dots in meter (3.51:1 on surface)
-val DarkDanger = Color(0xFFF97066) // Delete, failed (>= 5.62:1)
-val DarkSuccess = Color(0xFF6CCB76) // Synced, done (>= 7.79:1)
+// Dark Palette (Obsidian Basalt)
+val DarkCanvas = Color(0xFF0C0C0E)
+val DarkSurface = Color(0xFF161619)
+val DarkSurfaceElevated = Color(0xFF1E1E22)
+val DarkSurfaceSunken = Color(0xFF202025)
+val DarkHairline = Color(0x16FFFFFF) // 9% whisper hairline for OLED calm
+val DarkHairlineStrong = Color(0x2BFFFFFF) // 17% interactive input / focus border
+val DarkInk = Color(0xFFF3F2EE) // Primary text & action fill
+val DarkInk2 = Color(0xFFA2A3AB) // Secondary text
+val DarkInk3 = Color(0xFF7D7E87) // Timestamps, hints (neutral surfaces only)
+val DarkOnInk = Color(0xFF121215) // Text on ink action fill
+val DarkMeterOff = Color(0xFF5A5B63) // Inactive dots in meter (>= 3:1 non-text)
+val DarkDanger = Color(0xFFF87168) // Delete, failed
+val DarkSuccess = Color(0xFF68CC78) // Synced, done
+val DarkWarning = Color(0xFFE59B43) // Caution
 
 // Text on Pigment Fills (Fixed across themes)
-val InkOnFill = Color(0xFF16161A) // Min 7.01:1 on any fill
-val InkOnFill2 = Color(0xCC16161A) // 80% opacity, min 5.03:1 on any fill
+val InkOnFill = Color(0xFF16161A) // Min 7:1 on any fill
+val InkOnFill2 = Color(0xCC16161A) // 80% opacity, min 5:1 on any fill
 
-// Aurora Gradient (AI Only)
-val AuroraColors = listOf(Color(0xFFF6CFC6), Color(0xFFD8CFF5), Color(0xFFC9D6F5))
+// Aurora & Ask Rim (AI Only — calm gradient rim instead of full-bleed rainbow)
+val AuroraColors = listOf(Color(0xFFE7C2B4), Color(0xFFC8BFEA), Color(0xFFB4CAEC))
 val AuroraBrush = Brush.horizontalGradient(AuroraColors)
-val AuroraInk = Color(0xFF16161A) // Fixed dark ink on aurora across both themes (>= 10.4:1)
-val AuroraInkSecondary = Color(0xCC16161A) // 80% dark ink on aurora (>= 7.41:1)
+val AskRimLightBrush = Brush.horizontalGradient(AuroraColors)
+val AskRimDarkBrush = Brush.horizontalGradient(
+    listOf(Color(0x66E7C2B4), Color(0x66C8BFEA), Color(0x66B4CAEC))
+)
+val AuroraInk = Color(0xFF141417)
+val AuroraInkSecondary = Color(0xCC141417)
 
 // ============================================================================
 // Tangle Pigments: Space Identity ("Color is Earned")
@@ -57,13 +67,13 @@ enum class SpacePigment(
     val deep: Color,
     val darkTonalBg: Color
 ) {
-    MUSTARD("Mustard", Color(0xFFEDB740), Color(0xFF8A5A00), Color(0xFF3B3222)),
-    TANGERINE("Tangerine", Color(0xFFF0845A), Color(0xFFA3401A), Color(0xFF3B2A26)),
-    LEAF("Leaf", Color(0xFFAFD67A), Color(0xFF3F6B12), Color(0xFF31372B)),
-    SKY("Sky", Color(0xFFA6C4F2), Color(0xFF25549E), Color(0xFF30343E)),
-    LILAC("Lilac", Color(0xFFCDBEF4), Color(0xFF5B3FB0), Color(0xFF36333F)),
-    ROSE("Rose", Color(0xFFF4BCCB), Color(0xFFA3325A), Color(0xFF3C3338)),
-    MINT("Mint", Color(0xFF8FD3BF), Color(0xFF1F6B58), Color(0xFF2C3736));
+    MUSTARD("Mustard", Color(0xFFE8B84B), Color(0xFF7D5200), Color(0xFF2A2418)),
+    TANGERINE("Tangerine", Color(0xFFEB8562), Color(0xFF9A3D1C), Color(0xFF2B1F1B)),
+    LEAF("Leaf", Color(0xFFA7CC78), Color(0xFF3B6312), Color(0xFF1F261A)),
+    SKY("Sky", Color(0xFF9CC0EC), Color(0xFF224E94), Color(0xFF1C222D)),
+    LILAC("Lilac", Color(0xFFC2B5EE), Color(0xFF5238A3), Color(0xFF23202E)),
+    ROSE("Rose", Color(0xFFECB4C4), Color(0xFF962D52), Color(0xFF2B1F24)),
+    MINT("Mint", Color(0xFF88CBB7), Color(0xFF1B6350), Color(0xFF1A2724));
 
     fun tint(isDark: Boolean): Color = if (isDark) darkTonalBg else fill.copy(alpha = 0.2f)
     fun dotActive(isDark: Boolean): Color = if (isDark) fill else deep
@@ -104,8 +114,10 @@ data class TangleColorScheme(
     val isDark: Boolean,
     val canvas: Color,
     val surface: Color,
+    val surfaceElevated: Color,
     val surfaceSunken: Color,
     val hairline: Color,
+    val hairlineStrong: Color,
     val ink: Color,
     val ink2: Color,
     val ink3: Color,
@@ -116,13 +128,14 @@ data class TangleColorScheme(
     val inkOnFill: Color = InkOnFill,
     val inkOnFill2: Color = InkOnFill2,
     val auroraBrush: Brush = AuroraBrush,
+    val askRimBrush: Brush = AskRimLightBrush,
     val auroraInk: Color = AuroraInk,
     val auroraInkSecondary: Color = AuroraInkSecondary,
     // Compatibility aliases with v3
     val background: Color = canvas,
     val surfaceSubtle: Color = surfaceSunken,
     val borderSubtle: Color = hairline,
-    val borderStrong: Color = hairline,
+    val borderStrong: Color = hairlineStrong,
     val textPrimary: Color = ink,
     val textSecondary: Color = ink2,
     val textTertiary: Color = ink3,
@@ -130,37 +143,45 @@ data class TangleColorScheme(
     val accentOnPrimary: Color = onInk,
     val accentSubtle: Color = surfaceSunken,
     val accentBorder: Color = hairline,
-    val warning: Color = Color(0xFFC76F1D)
+    val warning: Color = LightWarning
 )
 
 val LightTangleColors = TangleColorScheme(
     isDark = false,
     canvas = LightCanvas,
     surface = LightSurface,
+    surfaceElevated = LightSurfaceElevated,
     surfaceSunken = LightSurfaceSunken,
     hairline = LightHairline,
+    hairlineStrong = LightHairlineStrong,
     ink = LightInk,
     ink2 = LightInk2,
     ink3 = LightInk3,
     onInk = LightOnInk,
     meterOff = LightMeterOff,
     danger = LightDanger,
-    success = LightSuccess
+    success = LightSuccess,
+    askRimBrush = AskRimLightBrush,
+    warning = LightWarning
 )
 
 val DarkTangleColors = TangleColorScheme(
     isDark = true,
     canvas = DarkCanvas,
     surface = DarkSurface,
+    surfaceElevated = DarkSurfaceElevated,
     surfaceSunken = DarkSurfaceSunken,
     hairline = DarkHairline,
+    hairlineStrong = DarkHairlineStrong,
     ink = DarkInk,
     ink2 = DarkInk2,
     ink3 = DarkInk3,
     onInk = DarkOnInk,
     meterOff = DarkMeterOff,
     danger = DarkDanger,
-    success = DarkSuccess
+    success = DarkSuccess,
+    askRimBrush = AskRimDarkBrush,
+    warning = DarkWarning
 )
 
 val LocalTangleColors = staticCompositionLocalOf { LightTangleColors }

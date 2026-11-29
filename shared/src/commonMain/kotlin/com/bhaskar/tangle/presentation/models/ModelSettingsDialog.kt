@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.presentation.models
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,14 +24,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,6 +50,10 @@ import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.network.PeerNetworkController
 import com.bhaskar.tangle.domain.network.PeerNetworkState
 import com.bhaskar.tangle.domain.network.PeerNodeInfo
+import com.bhaskar.tangle.presentation.components.CircleIconButton
+import com.bhaskar.tangle.presentation.components.DotMeter
+import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import com.bhaskar.tangle.presentation.theme.dimens
 import org.jetbrains.compose.resources.stringResource
@@ -55,8 +61,7 @@ import tangle.shared.generated.resources.*
 
 /**
  * On-Device AI Models Bottom Sheet.
- * Dedicated bottom sheet for downloading, managing, and inspecting the 3-model cascade
- * (Reasoning LLM, Action LLM / FunctionGemma 270M, and Embedding Model).
+ * Unified 28 dp sheet chrome, DotMeter progress bars, whisper hairlines.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,15 +77,27 @@ fun ModelSettingsSheet(
     preferredBackend: InferenceBackend = InferenceBackend.GPU,
     activeHardwareBackend: InferenceBackend? = null,
     onSelectBackend: (InferenceBackend) -> Unit = {},
+    reasoningUrl: String = ModelStatus.DEFAULT_LLM_URL,
+    onReasoningUrlChange: (String) -> Unit = {},
+    actionUrl: String = ModelStatus.DEFAULT_ACTION_URL,
+    onActionUrlChange: (String) -> Unit = {},
+    embeddingUrl: String = ModelStatus.DEFAULT_EMBEDDING_URL,
+    onEmbeddingUrlChange: (String) -> Unit = {},
+    showCustomReasoningUrl: Boolean = false,
+    onToggleCustomReasoningUrl: () -> Unit = {},
+    showCustomActionUrl: Boolean = false,
+    onToggleCustomActionUrl: () -> Unit = {},
+    showCustomEmbeddingUrl: Boolean = false,
+    onToggleCustomEmbeddingUrl: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = TangleTheme.colors.surface,
         contentColor = TangleTheme.colors.ink,
-        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
+        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x66141417),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairlineStrong) },
         modifier = modifier
     ) {
         ModelSettingsSheetContent(
@@ -94,7 +111,19 @@ fun ModelSettingsSheet(
             onDismiss = onDismiss,
             preferredBackend = preferredBackend,
             activeHardwareBackend = activeHardwareBackend,
-            onSelectBackend = onSelectBackend
+            onSelectBackend = onSelectBackend,
+            reasoningUrl = reasoningUrl,
+            onReasoningUrlChange = onReasoningUrlChange,
+            actionUrl = actionUrl,
+            onActionUrlChange = onActionUrlChange,
+            embeddingUrl = embeddingUrl,
+            onEmbeddingUrlChange = onEmbeddingUrlChange,
+            showCustomReasoningUrl = showCustomReasoningUrl,
+            onToggleCustomReasoningUrl = onToggleCustomReasoningUrl,
+            showCustomActionUrl = showCustomActionUrl,
+            onToggleCustomActionUrl = onToggleCustomActionUrl,
+            showCustomEmbeddingUrl = showCustomEmbeddingUrl,
+            onToggleCustomEmbeddingUrl = onToggleCustomEmbeddingUrl
         )
     }
 }
@@ -112,26 +141,35 @@ fun ModelSettingsSheetContent(
     preferredBackend: InferenceBackend = InferenceBackend.GPU,
     activeHardwareBackend: InferenceBackend? = null,
     onSelectBackend: (InferenceBackend) -> Unit = {},
+    reasoningUrl: String = ModelStatus.DEFAULT_LLM_URL,
+    onReasoningUrlChange: (String) -> Unit = {},
+    actionUrl: String = ModelStatus.DEFAULT_ACTION_URL,
+    onActionUrlChange: (String) -> Unit = {},
+    embeddingUrl: String = ModelStatus.DEFAULT_EMBEDDING_URL,
+    onEmbeddingUrlChange: (String) -> Unit = {},
+    showCustomReasoningUrl: Boolean = false,
+    onToggleCustomReasoningUrl: () -> Unit = {},
+    showCustomActionUrl: Boolean = false,
+    onToggleCustomActionUrl: () -> Unit = {},
+    showCustomEmbeddingUrl: Boolean = false,
+    onToggleCustomEmbeddingUrl: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var reasoningUrl by remember { mutableStateOf(ModelStatus.DEFAULT_LLM_URL) }
-    var actionUrl by remember { mutableStateOf(ModelStatus.DEFAULT_ACTION_URL) }
-    var embUrl by remember { mutableStateOf(ModelStatus.DEFAULT_EMBEDDING_URL) }
+    val gutter = TangleTheme.dimens.spacing.screenGutter
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TangleTheme.dimens.spacing.xl)
+            .padding(horizontal = gutter)
             .navigationBarsPadding()
-            .padding(bottom = TangleTheme.dimens.spacing.xl)
+            .padding(bottom = 20.dp)
     ) {
-        // --- HEADER ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = stringResource(Res.string.models_title),
                     style = TangleTheme.typography.headline,
@@ -144,33 +182,38 @@ fun ModelSettingsSheetContent(
                     color = TangleTheme.colors.ink2
                 )
             }
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label, color = TangleTheme.colors.ink)
-            }
+            CircleIconButton(
+                icon = TangleIcons.Close,
+                contentDescription = stringResource(Res.string.btn_close),
+                size = 36.dp,
+                iconSize = 16.dp,
+                containerColor = TangleTheme.colors.surfaceSunken,
+                borderColor = null,
+                onClick = onDismiss
+            )
         }
 
         HorizontalDivider(
-            thickness = 1.dp,
+            thickness = 0.5.dp,
             color = TangleTheme.colors.hairline,
-            modifier = Modifier.padding(vertical = TangleTheme.dimens.spacing.md)
+            modifier = Modifier.padding(vertical = 12.dp)
         )
 
-        // --- SCROLLABLE BODY ---
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (status.modelsDirectory.isNotBlank()) {
+                val pathShape = RoundedCornerShape(12.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(TangleTheme.dimens.radius.md))
+                        .clip(pathShape)
                         .background(TangleTheme.colors.surfaceSunken)
-                        .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.md))
-                        .padding(TangleTheme.dimens.spacing.md)
+                        .padding(12.dp)
                 ) {
                     Text(
                         text = stringResource(Res.string.models_storage_path_format, status.modelsDirectory),
@@ -194,13 +237,15 @@ fun ModelSettingsSheetContent(
                 state = status.reasoningState,
                 progressPct = status.reasoningProgressPct,
                 url = reasoningUrl,
-                onUrlChange = { reasoningUrl = it },
+                onUrlChange = onReasoningUrlChange,
                 urlLabel = stringResource(Res.string.model_reasoning_label),
                 downloadLabel = stringResource(Res.string.model_download_reasoning),
                 reDownloadLabel = stringResource(Res.string.model_re_download),
                 onDownload = { onDownloadReasoning(reasoningUrl.trim()) },
                 onDelete = onDeleteReasoning,
-                primaryButton = true
+                primaryButton = true,
+                showCustomUrl = showCustomReasoningUrl,
+                onToggleCustomUrl = onToggleCustomReasoningUrl
             )
 
             ModelRoleCard(
@@ -209,13 +254,15 @@ fun ModelSettingsSheetContent(
                 state = status.actionState,
                 progressPct = status.actionProgressPct,
                 url = actionUrl,
-                onUrlChange = { actionUrl = it },
+                onUrlChange = onActionUrlChange,
                 urlLabel = stringResource(Res.string.model_action_label),
                 downloadLabel = stringResource(Res.string.model_download_action),
                 reDownloadLabel = stringResource(Res.string.model_re_download),
                 onDownload = { onDownloadAction(actionUrl.trim()) },
                 onDelete = onDeleteAction,
-                primaryButton = false
+                primaryButton = false,
+                showCustomUrl = showCustomActionUrl,
+                onToggleCustomUrl = onToggleCustomActionUrl
             )
 
             ModelRoleCard(
@@ -223,23 +270,25 @@ fun ModelSettingsSheetContent(
                 subtitle = ModelStatus.DEFAULT_EMBEDDING_FILE,
                 state = status.embeddingState,
                 progressPct = status.embeddingProgressPct,
-                url = embUrl,
-                onUrlChange = { embUrl = it },
+                url = embeddingUrl,
+                onUrlChange = onEmbeddingUrlChange,
                 urlLabel = stringResource(Res.string.model_embedding_label),
                 downloadLabel = stringResource(Res.string.model_download_embedding),
                 reDownloadLabel = stringResource(Res.string.model_re_download),
-                onDownload = { onDownloadEmbedding(embUrl.trim()) },
+                onDownload = { onDownloadEmbedding(embeddingUrl.trim()) },
                 onDelete = onDeleteEmbedding,
-                primaryButton = false
+                primaryButton = false,
+                showCustomUrl = showCustomEmbeddingUrl,
+                onToggleCustomUrl = onToggleCustomEmbeddingUrl
             )
 
             status.errorMessage?.let { err ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(TangleTheme.dimens.radius.md))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(TangleTheme.colors.danger.copy(alpha = 0.1f))
-                        .padding(TangleTheme.dimens.spacing.md)
+                        .padding(12.dp)
                 ) {
                     Text(
                         text = err,
@@ -254,8 +303,6 @@ fun ModelSettingsSheetContent(
 
 /**
  * Peer Mesh Network Bottom Sheet.
- * Dedicated bottom sheet for P2P Wi-Fi discovery, local server hosting, remote AI offload,
- * and bidirectional CRDT-style workspace synchronization.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -271,15 +318,18 @@ fun PeerMeshSheet(
     onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onDismiss: () -> Unit,
+    remoteIpText: String = peerState.remoteHostIp,
+    showAdvanced: Boolean = false,
+    onToggleAdvanced: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = TangleTheme.colors.surface,
         contentColor = TangleTheme.colors.ink,
-        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x6616161A),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairline) },
+        scrimColor = if (TangleTheme.colors.isDark) Color(0x99000000) else Color(0x66141417),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = TangleTheme.colors.hairlineStrong) },
         modifier = modifier
     ) {
         PeerMeshSheetContent(
@@ -293,7 +343,10 @@ fun PeerMeshSheet(
             onToggleUseRemoteAi = onToggleUseRemoteAi,
             onToggleAutoSync = onToggleAutoSync,
             onSyncNow = onSyncNow,
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            remoteIpText = remoteIpText,
+            showAdvanced = showAdvanced,
+            onToggleAdvanced = onToggleAdvanced
         )
     }
 }
@@ -311,25 +364,31 @@ fun PeerMeshSheetContent(
     onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onDismiss: () -> Unit,
+    remoteIpText: String = peerState.remoteHostIp,
+    showAdvanced: Boolean = false,
+    onToggleAdvanced: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var remoteIpText by remember(peerState.remoteHostIp) { mutableStateOf(peerState.remoteHostIp) }
-    var showAdvanced by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (showAdvanced) 180f else 0f,
+        animationSpec = TangleSpring.Settle,
+        label = "peerChevron"
+    )
+    val gutter = TangleTheme.dimens.spacing.screenGutter
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TangleTheme.dimens.spacing.xl)
+            .padding(horizontal = gutter)
             .navigationBarsPadding()
-            .padding(bottom = TangleTheme.dimens.spacing.xl)
+            .padding(bottom = 20.dp)
     ) {
-        // --- HEADER ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = stringResource(Res.string.peer_mesh_title),
                     style = TangleTheme.typography.headline,
@@ -342,34 +401,40 @@ fun PeerMeshSheetContent(
                     color = TangleTheme.colors.ink2
                 )
             }
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.btn_close), style = TangleTheme.typography.label, color = TangleTheme.colors.ink)
-            }
+            CircleIconButton(
+                icon = TangleIcons.Close,
+                contentDescription = stringResource(Res.string.btn_close),
+                size = 36.dp,
+                iconSize = 16.dp,
+                containerColor = TangleTheme.colors.surfaceSunken,
+                borderColor = null,
+                onClick = onDismiss
+            )
         }
 
         HorizontalDivider(
-            thickness = 1.dp,
+            thickness = 0.5.dp,
             color = TangleTheme.colors.hairline,
-            modifier = Modifier.padding(vertical = TangleTheme.dimens.spacing.md)
+            modifier = Modifier.padding(vertical = 12.dp)
         )
 
-        // --- SCROLLABLE BODY ---
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Connected Peer Status Card (Default Clean UI)
+            // 1. Connected Peer Status Card
             val connectedPeer = peerState.connectedPeer
+            val cardShape = RoundedCornerShape(16.dp)
             if (connectedPeer != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(TangleTheme.colors.success.copy(alpha = 0.12f))
-                        .border(1.dp, TangleTheme.colors.success.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .clip(cardShape)
+                        .background(TangleTheme.colors.success.copy(alpha = 0.10f))
+                        .border(0.5.dp, TangleTheme.colors.success.copy(alpha = 0.35f), cardShape)
                         .padding(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -391,9 +456,8 @@ fun PeerMeshSheetContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(cardShape)
                         .background(TangleTheme.colors.surfaceSunken)
-                        .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(14.dp))
                         .padding(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -415,16 +479,15 @@ fun PeerMeshSheetContent(
                 }
             }
 
-            // 2. Auto-Sync & Quick Sync Controls (Default Clean UI)
+            // 2. Auto-Sync & Quick Sync Controls
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                    .clip(cardShape)
                     .background(TangleTheme.colors.surfaceSunken)
-                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                    .padding(TangleTheme.dimens.spacing.lg)
+                    .padding(14.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val peerCanHostAi = connectedPeer?.isHostingAi == true
                     if (peerCanHostAi) {
                         Row(
@@ -432,7 +495,7 @@ fun PeerMeshSheetContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = TangleTheme.dimens.spacing.md)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(Res.string.peer_use_remote_ai_title),
                                     style = TangleTheme.typography.title,
@@ -449,7 +512,7 @@ fun PeerMeshSheetContent(
                                 onCheckedChange = onToggleUseRemoteAi
                             )
                         }
-                        HorizontalDivider(color = TangleTheme.colors.hairline)
+                        HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
                     }
 
                     Row(
@@ -457,7 +520,7 @@ fun PeerMeshSheetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = TangleTheme.dimens.spacing.md)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = stringResource(Res.string.peer_auto_sync_title),
                                 style = TangleTheme.typography.title,
@@ -507,7 +570,7 @@ fun PeerMeshSheetContent(
                 }
             }
 
-            // 3. Nearby Devices Discovery (Default Clean UI)
+            // 3. Nearby Devices Discovery
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -539,9 +602,9 @@ fun PeerMeshSheetContent(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(TangleTheme.colors.surfaceSunken)
-                                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(14.dp))
+                                    .border(0.5.dp, TangleTheme.colors.hairline, RoundedCornerShape(14.dp))
                                     .clickable {
-                                        remoteIpText = "${peer.ipAddress}:${peer.port}"
+                                        onUpdateRemoteIp("${peer.ipAddress}:${peer.port}")
                                         onSelectDiscoveredPeer(peer)
                                     }
                                     .padding(14.dp)
@@ -576,19 +639,18 @@ fun PeerMeshSheetContent(
                 }
             }
 
-            // 4. Advanced Network Disclosure (Collapsible accordion)
+            // 4. Advanced Network Disclosure
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+                    .clip(cardShape)
                     .background(TangleTheme.colors.surfaceSunken)
-                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
             ) {
-                Column(modifier = Modifier.padding(TangleTheme.dimens.spacing.lg)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showAdvanced = !showAdvanced },
+                            .clickable { onToggleAdvanced() },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -597,20 +659,22 @@ fun PeerMeshSheetContent(
                             style = TangleTheme.typography.title,
                             color = TangleTheme.colors.ink
                         )
-                        Text(
-                            text = if (showAdvanced) stringResource(Res.string.btn_hide) else stringResource(Res.string.btn_show),
-                            style = TangleTheme.typography.caption,
-                            color = TangleTheme.colors.ink3
+                        Icon(
+                            imageVector = TangleIcons.ChevronDown,
+                            contentDescription = if (showAdvanced) stringResource(Res.string.btn_hide) else stringResource(Res.string.btn_show),
+                            tint = TangleTheme.colors.ink2,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(chevronRotation)
                         )
                     }
 
                     if (showAdvanced) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = TangleTheme.colors.hairline)
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // Device Endpoint & Port
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "${peerState.localNode.deviceName} · ${peerState.localNode.platform}",
                                 style = TangleTheme.typography.title,
@@ -623,15 +687,14 @@ fun PeerMeshSheetContent(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // Local Peer Server switch
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = TangleTheme.dimens.spacing.md)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(Res.string.peer_server_port_title_format, peerState.localNode.port),
                                     style = TangleTheme.typography.label,
@@ -655,13 +718,12 @@ fun PeerMeshSheetContent(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Share AI Models switch
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = TangleTheme.dimens.spacing.md)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(Res.string.peer_share_ai_title),
                                     style = TangleTheme.typography.label,
@@ -679,9 +741,8 @@ fun PeerMeshSheetContent(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // Manual IP connect row
                         Text(
                             text = stringResource(Res.string.peer_manual_ip_title),
                             style = TangleTheme.typography.label,
@@ -690,15 +751,12 @@ fun PeerMeshSheetContent(
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedTextField(
                                 value = remoteIpText,
-                                onValueChange = {
-                                    remoteIpText = it
-                                    onUpdateRemoteIp(it)
-                                },
+                                onValueChange = onUpdateRemoteIp,
                                 label = { Text(stringResource(Res.string.peer_manual_ip_label_format, peerState.remotePort)) },
                                 placeholder = { Text(stringResource(Res.string.peer_manual_ip_placeholder)) },
                                 singleLine = true,
@@ -706,10 +764,7 @@ fun PeerMeshSheetContent(
                                 modifier = Modifier.weight(1f)
                             )
                             Button(
-                                onClick = {
-                                    onUpdateRemoteIp(remoteIpText)
-                                    onConnectPeer()
-                                },
+                                onClick = onConnectPeer,
                                 enabled = remoteIpText.isNotBlank() && !peerState.isConnecting,
                                 shape = CircleShape
                             ) {
@@ -722,7 +777,7 @@ fun PeerMeshSheetContent(
 
                         val discoveryFeedback = peerState.error ?: peerState.scanStatusMessage
                         if (!discoveryFeedback.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(TangleTheme.dimens.spacing.sm))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = discoveryFeedback,
                                 style = TangleTheme.typography.caption,
@@ -746,13 +801,13 @@ private fun InferenceBackendSelectorCard(
     activeHardwareBackend: InferenceBackend?,
     onSelectBackend: (InferenceBackend) -> Unit
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+            .clip(shape)
             .background(TangleTheme.colors.surfaceSunken)
-            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-            .padding(TangleTheme.dimens.spacing.lg)
+            .padding(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -774,7 +829,7 @@ private fun InferenceBackendSelectorCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(TangleTheme.colors.surface)
-                        .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                        .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -787,7 +842,7 @@ private fun InferenceBackendSelectorCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 InferenceBackend.entries.forEach { backend ->
                     val isSelected = preferredBackend == backend
@@ -851,17 +906,18 @@ private fun ModelRoleCard(
     reDownloadLabel: String,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
-    primaryButton: Boolean
+    primaryButton: Boolean,
+    showCustomUrl: Boolean = false,
+    onToggleCustomUrl: () -> Unit = {}
 ) {
-    var showCustomUrl by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+            .clip(shape)
             .background(TangleTheme.colors.surfaceSunken)
-            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-            .padding(TangleTheme.dimens.spacing.lg)
+            .padding(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -869,7 +925,7 @@ private fun ModelRoleCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = title,
                         style = TangleTheme.typography.title,
@@ -882,7 +938,6 @@ private fun ModelRoleCard(
                     )
                 }
 
-                // Status Pill
                 val badgeText = when (state) {
                     ModelDownloadState.DOWNLOADED -> stringResource(Res.string.model_status_ready)
                     ModelDownloadState.DOWNLOADING -> "$progressPct%"
@@ -898,7 +953,7 @@ private fun ModelRoleCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(TangleTheme.colors.surface)
-                        .border(1.dp, TangleTheme.colors.hairline, CircleShape)
+                        .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -910,8 +965,9 @@ private fun ModelRoleCard(
             }
 
             if (state == ModelDownloadState.DOWNLOADING) {
-                LinearProgressIndicator(
-                    progress = { progressPct / 100f },
+                DotMeter(
+                    score = (progressPct / 100f).coerceIn(0f, 1f),
+                    showLabel = false,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -938,11 +994,11 @@ private fun ModelRoleCard(
                     color = TangleTheme.colors.ink3,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable { showCustomUrl = !showCustomUrl }
+                        .clickable { onToggleCustomUrl() }
                         .padding(vertical = 4.dp, horizontal = 6.dp)
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state == ModelDownloadState.DOWNLOADED) {
                         OutlinedButton(
                             onClick = onDelete,
@@ -1029,7 +1085,7 @@ fun ModelSettingsDialogPreview() {
     TangleTheme(darkTheme = false) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             ModelSettingsSheetContent(
                 status = sampleStatus,
@@ -1057,7 +1113,7 @@ fun ModelSettingsDialogDarkPreview() {
     TangleTheme(darkTheme = true) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             ModelSettingsSheetContent(
                 status = sampleStatus,
@@ -1084,7 +1140,7 @@ fun PeerMeshSheetPreview() {
     TangleTheme(darkTheme = false) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             PeerMeshSheetContent(
                 peerState = samplePeerState,
@@ -1113,7 +1169,7 @@ fun PeerMeshSheetDarkPreview() {
     TangleTheme(darkTheme = true) {
         Surface(
             color = TangleTheme.colors.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             PeerMeshSheetContent(
                 peerState = samplePeerState,

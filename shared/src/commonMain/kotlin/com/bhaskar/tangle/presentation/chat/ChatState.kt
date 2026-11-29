@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.presentation.chat
 
 import com.bhaskar.tangle.domain.model.Item
+import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 
 data class ChatState(
@@ -9,5 +10,7 @@ data class ChatState(
     val isGlobalChat: Boolean = false,
     val referencedItems: List<Item> = emptyList(),
     val spacesById: Map<String, Space> = emptyMap(),
-    val initialPrompt: String? = null
+    val initialPrompt: String? = null,
+    val inputText: String = "",
+    val previewItemId: ItemId? = null
 )

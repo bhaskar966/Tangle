@@ -23,7 +23,10 @@ data class TangleSpacing(
     val huge: Dp = 32.dp,
     val massive: Dp = 40.dp,
     val jumbo: Dp = 48.dp,
-    val extraJumbo: Dp = 64.dp
+    val extraJumbo: Dp = 64.dp,
+    val screenGutter: Dp = 20.dp,
+    val gridGap: Dp = 12.dp,
+    val cardPadding: Dp = 14.dp
 )
 
 @Immutable

@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.presentation.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,13 +19,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import kotlin.math.roundToInt
 
 /**
- * 20-dot confidence meter:
- * - Replaces raw percentages with calibrated human labels:
- *   "Strong match" (>= 75%), "Likely match" (>= 50%), "Weak match" (< 50%)
+ * 20-dot confidence & progress meter:
+ * - Calibrated human labels: "Strong match" (>= 75%), "Likely match" (>= 50%), "Weak match" (< 50%)
+ * - Smooth spring progress fill with differentiated active/inactive dot radii
  * - Inactive dots use `meterOff` (WCAG 3:1 non-text compliant)
  */
 @Composable
@@ -37,7 +40,12 @@ fun DotMeter(
     showLabel: Boolean = true
 ) {
     val clampedScore = score.coerceIn(0f, 1f)
-    val activeDots = (clampedScore * totalDots).roundToInt()
+    val animatedScore by animateFloatAsState(
+        targetValue = clampedScore,
+        animationSpec = TangleSpring.Sort,
+        label = "dotMeterScore"
+    )
+    val activeDots = (animatedScore * totalDots).roundToInt()
     val percentage = (clampedScore * 100).roundToInt()
 
     val label = when {
@@ -50,7 +58,7 @@ fun DotMeter(
         modifier = modifier.semantics {
             stateDescription = "$label, $percentage percent"
         },
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (showLabel) {
             Row(
@@ -76,16 +84,17 @@ fun DotMeter(
                 .fillMaxWidth()
                 .height(dotHeight)
         ) {
-            val radius = 2.5.dp.toPx()
-            val step = if (totalDots > 1) (size.width - 2 * radius) / (totalDots - 1) else 0f
+            val activeRadius = 2.2.dp.toPx()
+            val inactiveRadius = 1.3.dp.toPx()
+            val step = if (totalDots > 1) (size.width - 2 * activeRadius) / (totalDots - 1) else 0f
             val centerY = size.height / 2f
 
             for (i in 0 until totalDots) {
-                val cx = radius + i * step
+                val cx = activeRadius + i * step
                 val isActive = i < activeDots
                 drawCircle(
                     color = if (isActive) activeColor else inactiveColor,
-                    radius = radius,
+                    radius = if (isActive) activeRadius else inactiveRadius,
                     center = Offset(cx, centerY)
                 )
             }

@@ -9,10 +9,12 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Precision Lucide-style line icons (24x24 viewport, 2dp stroke) designed
- * to provide crisp tactile iconography without external runtime dependencies.
+ * Precision optical-weight line icons (24x24 viewport, 1.75dp stroke)
+ * tuned to Hanken Grotesk proportions.
  */
 object TangleIcons {
+
+    private const val STROKE_W = 1.75f
 
     val Inbox: ImageVector by lazy {
         ImageVector.Builder(
@@ -24,7 +26,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -59,7 +61,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -87,7 +89,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.25f,
+            strokeLineWidth = 1.9f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -95,6 +97,47 @@ object TangleIcons {
             verticalLineTo(19f)
             moveTo(5f, 12f)
             horizontalLineTo(19f)
+        }.build()
+    }
+
+    val Close: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Close",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(18f, 6f)
+            lineTo(6f, 18f)
+            moveTo(6f, 6f)
+            lineTo(18f, 18f)
+        }.build()
+    }
+
+    val Check: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Check",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(20f, 6f)
+            lineTo(9f, 17f)
+            lineTo(4f, 12f)
         }.build()
     }
 
@@ -108,7 +151,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.25f,
+            strokeLineWidth = 1.9f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -130,7 +173,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -139,6 +182,93 @@ object TangleIcons {
             moveTo(12f, 19f)
             lineTo(5f, 12f)
             lineTo(12f, 5f)
+        }.build()
+    }
+
+    val ArrowUpRight: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ArrowUpRight",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(7f, 17f)
+            lineTo(17f, 7f)
+            moveTo(7f, 7f)
+            horizontalLineTo(17f)
+            verticalLineTo(17f)
+        }.build()
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ChevronRight",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(9f, 18f)
+            lineTo(15f, 12f)
+            lineTo(9f, 6f)
+        }.build()
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ChevronDown",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(6f, 9f)
+            lineTo(12f, 15f)
+            lineTo(18f, 9f)
+        }.build()
+    }
+
+    val Paperclip: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Paperclip",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(21.44f, 11.05f)
+            lineTo(12.25f, 20.24f)
+            arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, 3.76f, 11.75f)
+            lineTo(12.95f, 2.56f)
+            arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 18.61f, 8.22f)
+            lineTo(9.41f, 17.41f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 6.59f, 14.59f)
+            lineTo(15.07f, 6.1f)
         }.build()
     }
 
@@ -153,17 +283,17 @@ object TangleIcons {
             fill = SolidColor(Color.Black),
             stroke = null
         ) {
-            moveTo(12f, 13.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 10.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 13.5f)
+            moveTo(12f, 13.4f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 10.6f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 13.4f)
             close()
-            moveTo(19f, 13.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 19f, 10.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, 19f, 13.5f)
+            moveTo(18.5f, 13.4f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = true, isPositiveArc = false, 18.5f, 10.6f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, 18.5f, 13.4f)
             close()
-            moveTo(5f, 13.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 5f, 10.5f)
-            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, 5f, 13.5f)
+            moveTo(5.5f, 13.4f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = true, isPositiveArc = false, 5.5f, 10.6f)
+            arcTo(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, 5.5f, 13.4f)
             close()
         }.build()
     }
@@ -178,7 +308,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -212,7 +342,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -249,7 +379,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -284,7 +414,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -310,7 +440,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -323,9 +453,13 @@ object TangleIcons {
         }.build()
     }
 
-    val SparkleChat: ImageVector by lazy {
+    /**
+     * Tangle's bespoke Ask mark: clean conversation frame housing three centered
+     * micro-dots, echoing the DotField/DotPulse motif instead of sparkle clichés.
+     */
+    val Ask: ImageVector by lazy {
         ImageVector.Builder(
-            name = "SparkleChat",
+            name = "Ask",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -333,7 +467,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -346,14 +480,26 @@ object TangleIcons {
             horizontalLineTo(18.5f)
             arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 21f, 5.5f)
             close()
-            moveTo(12.25f, 6.25f)
-            quadTo(12.25f, 9.75f, 15.75f, 9.75f)
-            quadTo(12.25f, 9.75f, 12.25f, 13.25f)
-            quadTo(12.25f, 9.75f, 8.75f, 9.75f)
-            quadTo(12.25f, 9.75f, 12.25f, 6.25f)
+        }.path(
+            fill = SolidColor(Color.Black),
+            stroke = null
+        ) {
+            moveTo(8.5f, 10.9f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = true, isPositiveArc = false, 8.5f, 8.7f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = false, isPositiveArc = false, 8.5f, 10.9f)
+            close()
+            moveTo(12.25f, 10.9f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12.25f, 8.7f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12.25f, 10.9f)
+            close()
+            moveTo(16f, 10.9f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = true, isPositiveArc = false, 16f, 8.7f)
+            arcTo(1.1f, 1.1f, 0f, isMoreThanHalf = false, isPositiveArc = false, 16f, 10.9f)
             close()
         }.build()
     }
+
+    val SparkleChat: ImageVector get() = Ask
 
     val Grid: ImageVector by lazy {
         ImageVector.Builder(
@@ -365,11 +511,11 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
-            val tiles = listOf(3f to 3f, 14f to 3f, 3f to 14f, 14f to 14f)
+            val tiles = listOf(3.25f to 3.25f, 13.75f to 3.25f, 3.25f to 13.75f, 13.75f to 13.75f)
             val size = 7f
             val r = 1.75f
             for ((x, y) in tiles) {
@@ -397,7 +543,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -460,7 +606,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -492,7 +638,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -517,11 +663,10 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
-            // Outer chip frame (4,4 to 20,20)
             moveTo(6f, 4f)
             horizontalLineTo(18f)
             arcTo(2f, 2f, 0f, false, true, 20f, 6f)
@@ -532,13 +677,11 @@ object TangleIcons {
             verticalLineTo(6f)
             arcTo(2f, 2f, 0f, false, true, 6f, 4f)
             close()
-            // Inner core (9,9 to 15,15)
             moveTo(9f, 9f)
             horizontalLineTo(15f)
             verticalLineTo(15f)
             horizontalLineTo(9f)
             close()
-            // Pins
             moveTo(9f, 2f)
             verticalLineTo(4f)
             moveTo(15f, 2f)
@@ -568,7 +711,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -593,7 +736,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -623,7 +766,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -649,7 +792,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -682,7 +825,7 @@ object TangleIcons {
         ).path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = STROKE_W,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round
         ) {
@@ -707,6 +850,54 @@ object TangleIcons {
             horizontalLineTo(16f)
             moveTo(8f, 16f)
             horizontalLineTo(12f)
+        }.build()
+    }
+
+    val Zap: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Zap",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(13f, 2f)
+            lineTo(3f, 14f)
+            horizontalLineTo(12f)
+            lineTo(11f, 22f)
+            lineTo(21f, 10f)
+            horizontalLineTo(12f)
+            close()
+        }.build()
+    }
+
+    val Clock: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Clock",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = STROKE_W,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 22f)
+            arcTo(10f, 10f, 0f, true, false, 12f, 2f)
+            arcTo(10f, 10f, 0f, false, false, 12f, 22f)
+            close()
+            moveTo(12f, 6f)
+            verticalLineTo(12f)
+            lineTo(16f, 14f)
         }.build()
     }
 }

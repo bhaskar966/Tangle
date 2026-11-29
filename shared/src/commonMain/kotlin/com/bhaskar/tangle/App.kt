@@ -14,20 +14,24 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -43,6 +49,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.bhaskar.tangle.domain.inference.ModelStatus
@@ -53,7 +60,6 @@ import com.bhaskar.tangle.navigation.NavDisplay
 import com.bhaskar.tangle.navigation.NavDisplayTransitions
 import com.bhaskar.tangle.navigation.NavEntry
 import com.bhaskar.tangle.navigation.PlatformBackHandler
-import com.bhaskar.tangle.navigation.TopLevelBackStack
 import com.bhaskar.tangle.navigation.entryProvider
 import com.bhaskar.tangle.navigation.metadata
 import com.bhaskar.tangle.presentation.app.AppIntent
@@ -105,7 +111,6 @@ sealed interface Screen {
 @Composable
 fun App(onPickFile: (() -> Unit)? = null) {
     TangleTheme {
-        val navBackStack = remember { TopLevelBackStack<Screen>(Screen.Inbox) }
         val appViewModel = koinViewModel<AppViewModel>()
         val inboxViewModel = koinViewModel<InboxViewModel>()
         val spacesViewModel = koinViewModel<SpacesViewModel>()
@@ -125,14 +130,14 @@ fun App(onPickFile: (() -> Unit)? = null) {
         }
         val effectiveOnPickFile: () -> Unit = onPickFile ?: { fileKitPickerLauncher.launch() }
 
-        val currentKey = navBackStack.currentKey
+        val currentKey = appState.currentScreen
         val isTopLevel = currentKey is Screen.Inbox ||
             currentKey is Screen.Spaces ||
             currentKey is Screen.Search
 
         Scaffold(
-            containerColor = TangleTheme.colors.background,
-            contentWindowInsets = WindowInsets.navigationBars
+            containerColor = TangleTheme.colors.canvas,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { paddingValues ->
             Box(
                 modifier = Modifier
@@ -142,7 +147,6 @@ fun App(onPickFile: (() -> Unit)? = null) {
                     .handlePasteShortcut { appViewModel.handleClipboardShortcutPaste() }
             ) {
                 AppNavHost(
-                    navBackStack = navBackStack,
                     appViewModel = appViewModel,
                     inboxViewModel = inboxViewModel,
                     spacesViewModel = spacesViewModel,
@@ -153,21 +157,37 @@ fun App(onPickFile: (() -> Unit)? = null) {
                 )
 
                 if (isTopLevel) {
-                    val destination = when (val key = navBackStack.currentKey) {
+                    val destination = when (val key = appState.currentScreen) {
                         Screen.Inbox -> TangleDestination.INBOX
                         Screen.Spaces -> TangleDestination.SPACES
                         Screen.Search -> TangleDestination.SEARCH
                         is Screen.Chat -> if (key.spaceId.value == GLOBAL_SPACE_ID) TangleDestination.ASK_AI else TangleDestination.INBOX
                         else -> TangleDestination.INBOX
                     }
+                    // Calm bottom canvas fade behind the floating dock
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(108.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        TangleTheme.colors.canvas.copy(alpha = 0.88f),
+                                        TangleTheme.colors.canvas
+                                    )
+                                )
+                            )
+                    )
                     TangleDock(
                         currentDestination = destination,
                         onNavigate = { dest ->
                             when (dest) {
-                                TangleDestination.INBOX -> navBackStack.addTopLevel(Screen.Inbox)
-                                TangleDestination.SPACES -> navBackStack.addTopLevel(Screen.Spaces)
-                                TangleDestination.SEARCH -> navBackStack.addTopLevel(Screen.Search)
-                                TangleDestination.ASK_AI -> navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID)))
+                                TangleDestination.INBOX -> appViewModel.handleIntent(AppIntent.NavigateTopLevel(Screen.Inbox))
+                                TangleDestination.SPACES -> appViewModel.handleIntent(AppIntent.NavigateTopLevel(Screen.Spaces))
+                                TangleDestination.SEARCH -> appViewModel.handleIntent(AppIntent.NavigateTopLevel(Screen.Search))
+                                TangleDestination.ASK_AI -> appViewModel.handleIntent(AppIntent.NavigateTo(Screen.Chat(SpaceId(GLOBAL_SPACE_ID))))
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -179,7 +199,8 @@ fun App(onPickFile: (() -> Unit)? = null) {
                     visible = appState.toastMessage != null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 116.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = if (isTopLevel) 84.dp else 20.dp)
                 )
             }
         }
@@ -199,30 +220,30 @@ private fun bottomTabIndex(screen: Screen): Int? = when (screen) {
 }
 
 private fun horizontalTabTransition(forwardRight: Boolean): ContentTransform {
-    val spec = tween<IntOffset>(260, easing = FastOutSlowInEasing)
-    val fadeSpec = tween<Float>(220, easing = FastOutSlowInEasing)
+    val spec = tween<IntOffset>(220, easing = FastOutSlowInEasing)
+    val fadeSpec = tween<Float>(200, easing = FastOutSlowInEasing)
     return if (forwardRight) {
-        (slideInHorizontally(initialOffsetX = { it / 2 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
-            (slideOutHorizontally(targetOffsetX = { -it / 2 }, animationSpec = spec) + fadeOut(fadeSpec))
+        (slideInHorizontally(initialOffsetX = { it / 8 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
+            (slideOutHorizontally(targetOffsetX = { -it / 8 }, animationSpec = spec) + fadeOut(fadeSpec))
     } else {
-        (slideInHorizontally(initialOffsetX = { -it / 2 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
-            (slideOutHorizontally(targetOffsetX = { it / 2 }, animationSpec = spec) + fadeOut(fadeSpec))
+        (slideInHorizontally(initialOffsetX = { -it / 8 }, animationSpec = spec) + fadeIn(fadeSpec)) togetherWith
+            (slideOutHorizontally(targetOffsetX = { it / 8 }, animationSpec = spec) + fadeOut(fadeSpec))
     }
 }
 
 private fun verticalPopupTransitionSpec(): AnimatedContentTransitionScope<NavEntry<Screen>>.() -> ContentTransform = {
     ContentTransform(
         targetContentEnter = slideInVertically(
-            initialOffsetY = { it / 2 },
-            animationSpec = tween(280, easing = FastOutSlowInEasing)
-        ) + scaleIn(
-            initialScale = 0.96f,
-            animationSpec = tween(280, easing = FastOutSlowInEasing)
-        ) + fadeIn(tween(220)),
-        initialContentExit = scaleOut(
-            targetScale = 0.96f,
+            initialOffsetY = { it / 10 },
             animationSpec = tween(240, easing = FastOutSlowInEasing)
-        ) + fadeOut(targetAlpha = 0.85f, animationSpec = tween(200)),
+        ) + scaleIn(
+            initialScale = 0.98f,
+            animationSpec = tween(240, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(200)),
+        initialContentExit = scaleOut(
+            targetScale = 0.98f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ) + fadeOut(targetAlpha = 0.9f, animationSpec = tween(180)),
         targetContentZIndex = 1f
     )
 }
@@ -230,23 +251,22 @@ private fun verticalPopupTransitionSpec(): AnimatedContentTransitionScope<NavEnt
 private fun verticalPopdownTransitionSpec(): AnimatedContentTransitionScope<NavEntry<Screen>>.() -> ContentTransform = {
     ContentTransform(
         targetContentEnter = scaleIn(
-            initialScale = 0.96f,
-            animationSpec = tween(260, easing = FastOutSlowInEasing)
-        ) + fadeIn(initialAlpha = 0.85f, animationSpec = tween(220)),
+            initialScale = 0.98f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ) + fadeIn(initialAlpha = 0.9f, animationSpec = tween(200)),
         initialContentExit = slideOutVertically(
-            targetOffsetY = { it / 2 },
-            animationSpec = tween(260, easing = FastOutSlowInEasing)
+            targetOffsetY = { it / 10 },
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
         ) + scaleOut(
-            targetScale = 0.96f,
-            animationSpec = tween(260, easing = FastOutSlowInEasing)
-        ) + fadeOut(tween(200)),
+            targetScale = 0.98f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(180)),
         targetContentZIndex = -1f
     )
 }
 
 @Composable
 private fun AppNavHost(
-    navBackStack: TopLevelBackStack<Screen>,
     appViewModel: AppViewModel,
     inboxViewModel: InboxViewModel,
     spacesViewModel: SpacesViewModel,
@@ -263,8 +283,8 @@ private fun AppNavHost(
     }
 
     NavDisplay(
-        backStack = navBackStack.backStack,
-        onBack = { navBackStack.removeLast() },
+        backStack = appState.backStack,
+        onBack = { appViewModel.handleIntent(AppIntent.NavigateBack) },
         transitionSpec = {
             val initialIdx = bottomTabIndex(initialState.key)
             val targetIdx = bottomTabIndex(targetState.key)
@@ -290,7 +310,7 @@ private fun AppNavHost(
                     state = state,
                     onIntent = inboxViewModel::handleIntent,
                     onItemLongPress = { appViewModel.handleIntent(AppIntent.ExplainItem(it)) },
-                    onOpenSpace = { spaceId -> navBackStack.add(Screen.SpaceDetail(spaceId)) },
+                    onOpenSpace = { spaceId -> appViewModel.handleIntent(AppIntent.NavigateTo(Screen.SpaceDetail(spaceId))) },
                     onPickFile = effectiveOnPickFile,
                     stagedDraftText = appState.stagedClipboardText,
                     onClearStagedDraft = { appViewModel.handleIntent(AppIntent.ClearStagedClipboardText) },
@@ -299,7 +319,7 @@ private fun AppNavHost(
                     onOpenModelDownload = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
                     onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
                     onAskAI = { query ->
-                        navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query))
+                        appViewModel.handleIntent(AppIntent.NavigateTo(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query)))
                     },
                     modifier = Modifier.fillMaxSize().statusBarsPadding()
                 )
@@ -310,7 +330,7 @@ private fun AppNavHost(
                     state = state,
                     onIntent = { intent ->
                         if (intent is SpacesIntent.OpenSpace) {
-                            navBackStack.add(Screen.SpaceDetail(intent.id))
+                            appViewModel.handleIntent(AppIntent.NavigateTo(Screen.SpaceDetail(intent.id)))
                         } else {
                             spacesViewModel.handleIntent(intent)
                         }
@@ -328,18 +348,18 @@ private fun AppNavHost(
                     effects = searchViewModel.effects,
                     onItemClick = { item ->
                         if (item.spaceId != null) {
-                            navBackStack.add(Screen.SpaceDetail(item.spaceId))
+                            appViewModel.handleIntent(AppIntent.NavigateTo(Screen.SpaceDetail(item.spaceId)))
                         } else {
                             appViewModel.handleIntent(AppIntent.ExplainItem(item.id))
                         }
                     },
                     onSpaceClick = { spaceId ->
-                        navBackStack.add(Screen.SpaceDetail(spaceId))
+                        appViewModel.handleIntent(AppIntent.NavigateTo(Screen.SpaceDetail(spaceId)))
                     },
                     onOpenSettings = { appViewModel.handleIntent(AppIntent.OpenModelSheet) },
                     onOpenPeerMesh = { appViewModel.handleIntent(AppIntent.OpenPeerMeshSheet) },
                     onAskQuery = { query ->
-                        navBackStack.add(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query))
+                        appViewModel.handleIntent(AppIntent.NavigateTo(Screen.Chat(SpaceId(GLOBAL_SPACE_ID), initialQuery = query)))
                     },
                     onShowToast = { msg -> appViewModel.handleIntent(AppIntent.ShowToast(msg)) },
                     stagedDraftText = appState.stagedClipboardText,
@@ -355,8 +375,8 @@ private fun AppNavHost(
 
                 SpaceDetailScreen(
                     state = state,
-                    onBack = { navBackStack.removeLast() },
-                    onChat = { navBackStack.add(Screen.Chat(screen.spaceId)) },
+                    onBack = { appViewModel.handleIntent(AppIntent.NavigateBack) },
+                    onChat = { appViewModel.handleIntent(AppIntent.NavigateTo(Screen.Chat(screen.spaceId))) },
                     onItemLongPress = { appViewModel.handleIntent(AppIntent.ExplainItem(it)) },
                     onItemUncluster = viewModel::unclusterItem,
                     onItemDelete = viewModel::deleteItem,
@@ -384,55 +404,78 @@ private fun AppNavHost(
                     }
                 }
 
-                Scaffold(
-                    topBar = {
-                        val onDeviceText = stringResource(Res.string.on_device)
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = formatChatHeader(displayName, onDeviceText),
-                                    style = TangleTheme.typography.title
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(TangleTheme.colors.canvas)
+                ) {
+                    // Seamless Top Bar on Canvas
+                    val onDeviceText = stringResource(Res.string.on_device)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = TangleTheme.dimens.spacing.screenGutter, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (!isGlobal || appState.canGoBack) {
+                                CircleIconButton(
+                                    icon = TangleIcons.ArrowLeft,
+                                    contentDescription = stringResource(Res.string.btn_back),
+                                    onClick = { appViewModel.handleIntent(AppIntent.NavigateBack) }
                                 )
-                            },
-                            navigationIcon = {
-                                if (!isGlobal || navBackStack.canGoBack) {
-                                    CircleIconButton(
-                                        icon = TangleIcons.ArrowLeft,
-                                        contentDescription = stringResource(Res.string.btn_back),
-                                        onClick = { navBackStack.removeLast() },
-                                        modifier = Modifier
-                                            .padding(horizontal = TangleTheme.dimens.spacing.lg)
-                                    )
-                                }
-                            },
-                            actions = {
-                                if (state.messages.isNotEmpty()) {
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = displayName,
+                                    style = TangleTheme.typography.title,
+                                    color = TangleTheme.colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .padding(end = TangleTheme.dimens.spacing.lg)
+                                            .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(TangleTheme.colors.surfaceSunken)
-                                            .border(1.dp, TangleTheme.colors.hairline, CircleShape)
-                                            .clickable { viewModel.handleIntent(ChatIntent.ClearChat) }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "Clear Chat",
-                                            style = TangleTheme.typography.caption,
-                                            color = TangleTheme.colors.ink2
-                                        )
-                                    }
+                                            .background(pigment.fill)
+                                    )
+                                    Text(
+                                        text = onDeviceText,
+                                        style = TangleTheme.typography.caption,
+                                        color = TangleTheme.colors.ink3
+                                    )
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = TangleTheme.colors.surface,
-                                titleContentColor = TangleTheme.colors.textPrimary
-                            )
-                        )
-                    },
-                    containerColor = TangleTheme.colors.background
-                ) { chatPadding ->
+                            }
+                        }
+
+                        if (state.messages.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { viewModel.handleIntent(ChatIntent.ClearChat) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    style = TangleTheme.typography.label,
+                                    color = TangleTheme.colors.ink2
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
+
                     ChatScreen(
                         state = state,
                         onIntent = viewModel::handleIntent,
@@ -442,11 +485,12 @@ private fun AppNavHost(
                             appViewModel.handleIntent(AppIntent.ExplainItem(item.id))
                         },
                         onSpaceClick = { spaceId ->
-                            navBackStack.add(Screen.SpaceDetail(spaceId))
+                            appViewModel.handleIntent(AppIntent.NavigateTo(Screen.SpaceDetail(spaceId)))
                         },
                         modifier = Modifier
-                            .padding(chatPadding)
-                            .consumeWindowInsets(chatPadding)
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
                     )
                 }
             }
@@ -505,7 +549,19 @@ private fun AppGlobalOverlays(
             activeHardwareBackend = appState.activeHardwareBackend,
             onSelectBackend = { backend ->
                 appViewModel.handleIntent(AppIntent.SelectInferenceBackend(backend))
-            }
+            },
+            reasoningUrl = appState.reasoningUrl,
+            onReasoningUrlChange = { appViewModel.handleIntent(AppIntent.UpdateReasoningUrl(it)) },
+            actionUrl = appState.actionUrl,
+            onActionUrlChange = { appViewModel.handleIntent(AppIntent.UpdateActionUrl(it)) },
+            embeddingUrl = appState.embeddingUrl,
+            onEmbeddingUrlChange = { appViewModel.handleIntent(AppIntent.UpdateEmbeddingUrl(it)) },
+            showCustomReasoningUrl = appState.showCustomReasoningUrl,
+            onToggleCustomReasoningUrl = { appViewModel.handleIntent(AppIntent.ToggleCustomModelUrl("reasoning")) },
+            showCustomActionUrl = appState.showCustomActionUrl,
+            onToggleCustomActionUrl = { appViewModel.handleIntent(AppIntent.ToggleCustomModelUrl("action")) },
+            showCustomEmbeddingUrl = appState.showCustomEmbeddingUrl,
+            onToggleCustomEmbeddingUrl = { appViewModel.handleIntent(AppIntent.ToggleCustomModelUrl("embedding")) }
         )
     }
 
@@ -542,7 +598,10 @@ private fun AppGlobalOverlays(
             onSyncNow = {
                 appViewModel.handleIntent(AppIntent.SyncNow)
             },
-            onDismiss = { appViewModel.handleIntent(AppIntent.DismissPeerMeshSheet) }
+            onDismiss = { appViewModel.handleIntent(AppIntent.DismissPeerMeshSheet) },
+            remoteIpText = appState.remoteIpDraft,
+            showAdvanced = appState.showPeerAdvanced,
+            onToggleAdvanced = { appViewModel.handleIntent(AppIntent.TogglePeerAdvanced) }
         )
     }
 }
@@ -555,6 +614,3 @@ private fun Modifier.handlePasteShortcut(onPaste: () -> Boolean): Modifier =
             false
         }
     }
-
-private fun formatChatHeader(displayName: String, onDeviceText: String): String =
-    "$displayName · $onDeviceText"

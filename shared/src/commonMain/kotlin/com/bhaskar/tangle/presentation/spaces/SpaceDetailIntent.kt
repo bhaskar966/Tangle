@@ -12,4 +12,12 @@ sealed interface SpaceDetailIntent {
     data class ExecuteAction(val action: SpaceAction) : SpaceDetailIntent
     data object RefreshActions : SpaceDetailIntent
     data object DismissSelectedAction : SpaceDetailIntent
+
+    data class OpenPreview(val itemId: ItemId) : SpaceDetailIntent
+    data object DismissPreview : SpaceDetailIntent
+    data class OpenMoveDialog(val itemId: ItemId) : SpaceDetailIntent
+    data class UpdateMoveNewSpaceName(val name: String) : SpaceDetailIntent
+    data object DismissMoveDialog : SpaceDetailIntent
+    data class RequestDeleteConfirm(val itemId: ItemId) : SpaceDetailIntent
+    data object DismissDeleteConfirm : SpaceDetailIntent
 }

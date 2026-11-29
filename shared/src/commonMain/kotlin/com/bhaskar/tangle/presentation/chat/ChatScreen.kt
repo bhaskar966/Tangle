@@ -3,6 +3,7 @@ package com.bhaskar.tangle.presentation.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -58,36 +60,19 @@ import com.bhaskar.tangle.presentation.theme.InkOnFill
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 import com.bhaskar.tangle.presentation.util.createClipEntry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.Res
-import tangle.shared.generated.resources.chat_ask_about_format
-import tangle.shared.generated.resources.chat_ask_about_input_format
-import tangle.shared.generated.resources.chat_ask_across_format
-import tangle.shared.generated.resources.chat_ask_across_input_format
-import tangle.shared.generated.resources.chat_copy_response
-import tangle.shared.generated.resources.chat_desc_global
-import tangle.shared.generated.resources.chat_desc_space
-import tangle.shared.generated.resources.chat_grounded_trace_format
-import tangle.shared.generated.resources.chat_referenced_memories
-import tangle.shared.generated.resources.chat_saved_memory
-import tangle.shared.generated.resources.chat_starter_action_items
-import tangle.shared.generated.resources.chat_starter_active_notes
-import tangle.shared.generated.resources.chat_starter_dates_numbers
-import tangle.shared.generated.resources.chat_starter_flights
-import tangle.shared.generated.resources.chat_starter_receipts
-import tangle.shared.generated.resources.chat_starter_summarize
-import tangle.shared.generated.resources.chat_synthesizing
+import tangle.shared.generated.resources.*
 
 /**
  * Ask: Scoped & Global Chat Screen:
- * - User message: Right-aligned pill in Space pigment fill (InkOnFill text)
- * - AI message: Unboxed prose directly on canvas (body in ink, no bubble!)
- * - Trace line: DotPulse while thinking, or "Grounded in All Memories · on device" / "Grounded in $spaceName · on device"
- * - Referenced Memory Cards: Horizontal LazyRow below assistant message with Space badge and snippet
- * - Persistent Aurora Ask bar at bottom with microphone and send
- * - Empty state with starter prompt chips
+ * - User message: Right-aligned asymmetric pill (tonal in dark mode, Space fill in light mode)
+ * - AI message: Unboxed editorial prose directly on canvas (620 dp max reading measure)
+ * - Referenced Memory Cards with high-contrast dark/light Space badges
+ * - Elevated AskBar with subtle gradient rim
  */
 @Composable
 fun ChatScreen(
@@ -99,12 +84,18 @@ fun ChatScreen(
     onItemClick: ((Item) -> Unit)? = null,
     onSpaceClick: ((SpaceId) -> Unit)? = null
 ) {
-    var inputText by remember { mutableStateOf("") }
-    var previewItem by remember { mutableStateOf<Item?>(null) }
+    val previewItem = remember(state.previewItemId, state.messages, state.referencedItems) {
+        state.previewItemId?.let { id ->
+            state.referencedItems.firstOrNull { it.id == id }
+                ?: state.messages.asSequence().flatMap { it.attachedItems.asSequence() }.firstOrNull { it.id == id }
+        }
+    }
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val isDark = TangleTheme.colors.isDark
+    val gutter = TangleTheme.dimens.spacing.screenGutter
 
     LaunchedEffect(state.initialPrompt) {
         state.initialPrompt?.let { prompt ->
@@ -140,254 +131,291 @@ fun ChatScreen(
         ) {
             if (state.messages.isEmpty() && !state.isThinking) {
                 // --- EMPTY STATE QUICK-STARTERS ---
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = TangleTheme.dimens.spacing.xl, vertical = TangleTheme.dimens.spacing.lg),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = gutter, vertical = 20.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                DotField(
-                    itemCount = 8,
-                    cols = 8,
-                    rows = 3,
-                    height = 36.dp,
-                    activeDotColor = pigment.fill,
-                    inactiveDotColor = TangleTheme.colors.meterOff
-                )
-                Spacer(modifier = Modifier.height(TangleTheme.dimens.spacing.md))
-                Text(
-                    text = if (state.isGlobalChat) {
-                        stringResource(Res.string.chat_ask_across_format, GLOBAL_SPACE_NAME)
-                    } else {
-                        stringResource(Res.string.chat_ask_about_format, spaceName)
-                    },
-                    style = TangleTheme.typography.headline,
-                    color = TangleTheme.colors.ink
-                )
-                Text(
-                    text = if (state.isGlobalChat) {
-                        stringResource(Res.string.chat_desc_global)
-                    } else {
-                        stringResource(Res.string.chat_desc_space)
-                    },
-                    style = TangleTheme.typography.body,
-                    color = TangleTheme.colors.ink2,
-                    modifier = Modifier.padding(top = TangleTheme.dimens.spacing.xs, bottom = TangleTheme.dimens.spacing.xl)
-                )
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val starters = if (state.isGlobalChat) {
-                        listOf(
-                            stringResource(Res.string.chat_starter_flights),
-                            stringResource(Res.string.chat_starter_receipts),
-                            stringResource(Res.string.chat_starter_active_notes)
+                    Column(
+                        modifier = Modifier.widthIn(max = 460.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DotField(
+                            itemCount = 8,
+                            cols = 8,
+                            rows = 3,
+                            height = 34.dp,
+                            activeDotColor = pigment.fill,
+                            inactiveDotColor = TangleTheme.colors.meterOff
                         )
-                    } else {
-                        listOf(
-                            stringResource(Res.string.chat_starter_summarize),
-                            stringResource(Res.string.chat_starter_dates_numbers),
-                            stringResource(Res.string.chat_starter_action_items)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = if (state.isGlobalChat) {
+                                stringResource(Res.string.chat_ask_across_format, GLOBAL_SPACE_NAME)
+                            } else {
+                                stringResource(Res.string.chat_ask_about_format, spaceName)
+                            },
+                            style = TangleTheme.typography.headline,
+                            color = TangleTheme.colors.ink,
+                            textAlign = TextAlign.Center
                         )
-                    }
-                    starters.forEach { prompt ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                                .background(TangleTheme.colors.surface)
-                                .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-                                .clickable {
-                                    onIntent(ChatIntent.SendMessage(prompt))
-                                }
-                                .padding(TangleTheme.dimens.spacing.mdXl)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = prompt,
-                                    style = TangleTheme.typography.body,
-                                    color = TangleTheme.colors.ink
-                                )
-                                Text(
-                                    text = "➔",
-                                    style = TangleTheme.typography.label,
-                                    color = pigment.deep
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // --- CONVERSATION STREAM ---
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = TangleTheme.dimens.spacing.lg),
-                contentPadding = PaddingValues(top = TangleTheme.dimens.spacing.md, bottom = TangleTheme.dimens.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                items(state.messages) { message ->
-                    if (message.isFromUser) {
-                        // User message: Right-aligned pill in Space pigment fill (InkOnFill text)
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.CenterEnd
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(max = 320.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(pigment.fill)
-                                    .padding(horizontal = 18.dp, vertical = TangleTheme.dimens.spacing.md)
-                            ) {
-                                Text(
-                                    text = message.text,
-                                    style = TangleTheme.typography.body,
-                                    color = InkOnFill
-                                )
-                            }
-                        }
-                    } else {
-                        // AI message: Unboxed prose directly on canvas (body in ink, no bubble!)
-                        val isLatestAssistant = message == state.messages.lastOrNull { !it.isFromUser }
-                        val attached = if (message.attachedItems.isNotEmpty()) {
-                            message.attachedItems
-                        } else if (isLatestAssistant) {
-                            state.referencedItems
-                        } else {
-                            emptyList()
-                        }
+                        Text(
+                            text = if (state.isGlobalChat) {
+                                stringResource(Res.string.chat_desc_global)
+                            } else {
+                                stringResource(Res.string.chat_desc_space)
+                            },
+                            style = TangleTheme.typography.body,
+                            color = TangleTheme.colors.ink2,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 22.dp)
+                        )
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Trace line
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
+                            val starters = if (state.isGlobalChat) {
+                                listOf(
+                                    stringResource(Res.string.chat_starter_flights),
+                                    stringResource(Res.string.chat_starter_receipts),
+                                    stringResource(Res.string.chat_starter_active_notes)
+                                )
+                            } else {
+                                listOf(
+                                    stringResource(Res.string.chat_starter_summarize),
+                                    stringResource(Res.string.chat_starter_dates_numbers),
+                                    stringResource(Res.string.chat_starter_action_items)
+                                )
+                            }
+                            starters.forEach { prompt ->
+                                val starterInteraction = remember { MutableInteractionSource() }
+                                val starterShape = RoundedCornerShape(16.dp)
+                                Row(
                                     modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(pigment.fill)
-                                )
-                                Text(
-                                    text = if (state.isGlobalChat) {
-                                        stringResource(Res.string.chat_grounded_trace_format, GLOBAL_SPACE_NAME)
-                                    } else {
-                                        stringResource(Res.string.chat_grounded_trace_format, spaceName)
-                                    },
-                                    style = TangleTheme.typography.caption,
-                                    color = TangleTheme.colors.ink3
-                                )
-                            }
-
-                            SelectionContainer {
-                                Text(
-                                    text = message.text,
-                                    style = TangleTheme.typography.body,
-                                    color = TangleTheme.colors.ink,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
-                            }
-
-                            // Referenced Memory Cards (retained per message)
-                            if (attached.isNotEmpty()) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .fillMaxWidth()
+                                        .tanglePressScale(starterInteraction, pressedScale = 0.98f)
+                                        .clip(starterShape)
+                                        .background(TangleTheme.colors.surface)
+                                        .border(0.5.dp, TangleTheme.colors.hairline, starterShape)
+                                        .clickable(
+                                            interactionSource = starterInteraction,
+                                            indication = null,
+                                            onClick = { onIntent(ChatIntent.SendMessage(prompt)) }
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = stringResource(Res.string.chat_referenced_memories),
-                                        style = TangleTheme.typography.caption,
-                                        color = TangleTheme.colors.ink3,
-                                        modifier = Modifier.padding(start = 4.dp)
+                                        text = prompt,
+                                        style = TangleTheme.typography.body,
+                                        color = TangleTheme.colors.ink,
+                                        modifier = Modifier.weight(1f).padding(end = 10.dp)
                                     )
-                                    LazyRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
-                                    ) {
-                                        items(attached) { refItem ->
-                                            ReferencedItemCard(
-                                                item = refItem,
-                                                spacesById = state.spacesById,
-                                                onClick = {
-                                                    if (onItemClick != null) {
-                                                        onItemClick(refItem)
-                                                    } else {
-                                                        previewItem = refItem
-                                                    }
-                                                },
-                                                onSpaceClick = onSpaceClick
-                                            )
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = TangleIcons.ArrowUpRight,
+                                        contentDescription = null,
+                                        tint = pigment.fg(isDark),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            }
-
-                            // Copy response button
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        coroutineScope.launch {
-                                            clipboard.setClipEntry(createClipEntry(message.text))
-                                        }
-                                    }
-                                    .padding(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = TangleIcons.Copy,
-                                    contentDescription = stringResource(Res.string.chat_copy_response),
-                                    tint = TangleTheme.colors.ink3,
-                                    modifier = Modifier.size(TangleTheme.dimens.icon.sm)
-                                )
                             }
                         }
                     }
                 }
-
-                if (state.isThinking) {
-                    item {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm),
-                            modifier = Modifier.padding(vertical = TangleTheme.dimens.spacing.sm)
-                        ) {
-                            DotPulse(modifier = Modifier.size(18.dp))
-                            Text(
-                                text = stringResource(Res.string.chat_synthesizing),
-                                style = TangleTheme.typography.caption,
-                                color = TangleTheme.colors.ink2
+            } else {
+                // --- CONVERSATION STREAM ---
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = gutter),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    items(state.messages) { message ->
+                        if (message.isFromUser) {
+                            val bubbleShape = RoundedCornerShape(
+                                topStart = 20.dp,
+                                topEnd = 20.dp,
+                                bottomStart = 20.dp,
+                                bottomEnd = 6.dp
                             )
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(max = 320.dp)
+                                        .clip(bubbleShape)
+                                        .background(if (isDark) pigment.darkTonalBg else pigment.fill)
+                                        .then(
+                                            if (isDark) {
+                                                Modifier.border(0.75.dp, pigment.fill.copy(alpha = 0.25f), bubbleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 11.dp)
+                                ) {
+                                    Text(
+                                        text = message.text,
+                                        style = TangleTheme.typography.body,
+                                        color = if (isDark) TangleTheme.colors.ink else InkOnFill
+                                    )
+                                }
+                            }
+                        } else {
+                            val isLatestAssistant = message == state.messages.lastOrNull { !it.isFromUser }
+                            val attached = if (message.attachedItems.isNotEmpty()) {
+                                message.attachedItems
+                            } else if (isLatestAssistant) {
+                                state.referencedItems
+                            } else {
+                                emptyList()
+                            }
+                            var copiedRecently by remember(message.id) { mutableStateOf(false) }
+                            LaunchedEffect(copiedRecently) {
+                                if (copiedRecently) {
+                                    delay(1600L)
+                                    copiedRecently = false
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 620.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Trace line
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(pigment.fill)
+                                    )
+                                    Text(
+                                        text = if (state.isGlobalChat) {
+                                            stringResource(Res.string.chat_grounded_trace_format, GLOBAL_SPACE_NAME)
+                                        } else {
+                                            stringResource(Res.string.chat_grounded_trace_format, spaceName)
+                                        },
+                                        style = TangleTheme.typography.caption,
+                                        color = TangleTheme.colors.ink3
+                                    )
+                                }
+
+                                SelectionContainer {
+                                    Text(
+                                        text = message.text,
+                                        style = TangleTheme.typography.body,
+                                        color = TangleTheme.colors.ink
+                                    )
+                                }
+
+                                // Referenced Memory Cards
+                                if (attached.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(Res.string.chat_referenced_memories),
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.ink3
+                                        )
+                                        LazyRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            contentPadding = PaddingValues(vertical = 2.dp)
+                                        ) {
+                                            items(attached) { refItem ->
+                                                ReferencedItemCard(
+                                                    item = refItem,
+                                                    spacesById = state.spacesById,
+                                                    onClick = {
+                                                        if (onItemClick != null) {
+                                                            onItemClick(refItem)
+                                                        } else {
+                                                            onIntent(ChatIntent.OpenPreview(refItem.id))
+                                                        }
+                                                    },
+                                                    onSpaceClick = onSpaceClick
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Copy response action
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            coroutineScope.launch {
+                                                clipboard.setClipEntry(createClipEntry(message.text))
+                                                copiedRecently = true
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (copiedRecently) TangleIcons.Check else TangleIcons.Copy,
+                                        contentDescription = stringResource(Res.string.chat_copy_response),
+                                        tint = if (copiedRecently) TangleTheme.colors.success else TangleTheme.colors.ink3,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    if (copiedRecently) {
+                                        Text(
+                                            text = stringResource(Res.string.btn_copied),
+                                            style = TangleTheme.typography.caption,
+                                            color = TangleTheme.colors.success
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.isThinking) {
+                        item {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            ) {
+                                DotPulse(modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = stringResource(Res.string.chat_synthesizing),
+                                    style = TangleTheme.typography.caption,
+                                    color = TangleTheme.colors.ink2
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-        }
 
-        // --- PERSISTENT AURORA ASK BAR ANCHORED AT BOTTOM ---
+        // --- ASK BAR ---
         AskBar(
-            value = inputText,
-            onValueChange = { inputText = it },
+            value = state.inputText,
+            onValueChange = { onIntent(ChatIntent.UpdateInputText(it)) },
             onSend = {
-                if (inputText.isNotBlank()) {
-                    onIntent(ChatIntent.SendMessage(inputText.trim()))
-                    inputText = ""
+                if (state.inputText.isNotBlank()) {
+                    onIntent(ChatIntent.SendMessage(state.inputText.trim()))
                 }
             },
             placeholder = if (state.isGlobalChat) {
@@ -396,14 +424,14 @@ fun ChatScreen(
                 stringResource(Res.string.chat_ask_about_input_format, spaceName)
             },
             modifier = Modifier
-                .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.sm)
+                .padding(horizontal = gutter, vertical = 10.dp)
         )
     }
 
     previewItem?.let { item ->
         MediaPreviewDialog(
             item = item,
-            onDismiss = { previewItem = null }
+            onDismiss = { onIntent(ChatIntent.DismissPreview) }
         )
     }
 }
@@ -416,6 +444,7 @@ private fun ReferencedItemCard(
     onSpaceClick: ((SpaceId) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val isDark = TangleTheme.colors.isDark
     val space = item.spaceId?.let { spacesById[it.value] }
     val spaceName = space?.name ?: GLOBAL_SPACE_NAME
     val pigment = space?.let { SpacePigment.forSpace(it) }
@@ -442,24 +471,31 @@ private fun ReferencedItemCard(
         }
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val cardShape = RoundedCornerShape(16.dp)
+
     Box(
         modifier = modifier
-            .width(200.dp)
-            .clip(RoundedCornerShape(TangleTheme.dimens.radius.lg))
+            .width(204.dp)
+            .tanglePressScale(interactionSource, pressedScale = 0.975f)
+            .clip(cardShape)
             .background(TangleTheme.colors.surface)
-            .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(TangleTheme.dimens.radius.lg))
-            .clickable(onClick = onClick)
-            .padding(TangleTheme.dimens.spacing.md)
+            .border(0.5.dp, TangleTheme.colors.hairline, cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(12.dp)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Space pill badge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(TangleTheme.dimens.radius.sm))
+                    .clip(CircleShape)
                     .then(
                         if (item.spaceId != null && onSpaceClick != null) {
                             Modifier.clickable { onSpaceClick(item.spaceId) }
@@ -467,8 +503,8 @@ private fun ReferencedItemCard(
                             Modifier
                         }
                     )
-                    .background(pigment.fill.copy(alpha = 0.12f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .background(pigment.tint(isDark))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -479,13 +515,12 @@ private fun ReferencedItemCard(
                 Text(
                     text = spaceName,
                     style = TangleTheme.typography.caption,
-                    color = pigment.deep,
+                    color = pigment.fg(isDark),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Title
             Text(
                 text = displayTitle,
                 style = TangleTheme.typography.title,
@@ -494,7 +529,6 @@ private fun ReferencedItemCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Snippet
             Text(
                 text = displaySnippet,
                 style = TangleTheme.typography.caption,

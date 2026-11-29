@@ -2,6 +2,7 @@ package com.bhaskar.tangle.presentation.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bhaskar.tangle.Screen
 import com.bhaskar.tangle.domain.inference.CompositeInferenceClient
 import com.bhaskar.tangle.domain.inference.ModelDownloader
 import com.bhaskar.tangle.domain.model.ContentType
@@ -12,6 +13,7 @@ import com.bhaskar.tangle.domain.repository.ChatRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
 import com.bhaskar.tangle.domain.usecase.CaptureItemUseCase
 import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
+import com.bhaskar.tangle.navigation.TopLevelBackStack
 import com.bhaskar.tangle.presentation.util.CapturedClipboardFile
 import com.bhaskar.tangle.presentation.util.ClipboardPasteHandler
 import com.bhaskar.tangle.presentation.util.ClipboardPayload
@@ -43,13 +45,17 @@ class AppViewModel(
     private val chatRepository: ChatRepository? = null
 ) : ViewModel() {
 
+    private val navBackStack: TopLevelBackStack<Screen> = TopLevelBackStack(Screen.Inbox)
+
     private val _state = MutableStateFlow(
         AppState(
             modelStatus = modelDownloader.status.value,
             preferredBackend = compositeClient.preferredBackend,
             activeHardwareBackend = compositeClient.activeHardwareBackend,
             peerState = peerController.state.value,
-            clusteringProgress = processItemUseCase.clusteringProgress.value
+            clusteringProgress = processItemUseCase.clusteringProgress.value,
+            remoteIpDraft = peerController.state.value.remoteHostIp,
+            backStack = navBackStack.backStack
         )
     )
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -96,6 +102,20 @@ class AppViewModel(
 
     fun handleIntent(intent: AppIntent) {
         when (intent) {
+            is AppIntent.NavigateTopLevel -> {
+                navBackStack.addTopLevel(intent.screen)
+                _state.update { it.copy(backStack = navBackStack.backStack) }
+            }
+            is AppIntent.NavigateTo -> {
+                navBackStack.add(intent.screen)
+                _state.update { it.copy(backStack = navBackStack.backStack) }
+            }
+            AppIntent.NavigateBack -> {
+                if (navBackStack.removeLast()) {
+                    _state.update { it.copy(backStack = navBackStack.backStack) }
+                }
+            }
+
             is AppIntent.ExplainItem -> _state.update { it.copy(explainingItemId = intent.itemId) }
             AppIntent.DismissExplainItem -> _state.update { it.copy(explainingItemId = null) }
 
@@ -135,12 +155,30 @@ class AppViewModel(
                     showToast("Inference backend switched to ${intent.backend.title}")
                 }
             }
+            is AppIntent.UpdateReasoningUrl -> _state.update { it.copy(reasoningUrl = intent.url) }
+            is AppIntent.UpdateActionUrl -> _state.update { it.copy(actionUrl = intent.url) }
+            is AppIntent.UpdateEmbeddingUrl -> _state.update { it.copy(embeddingUrl = intent.url) }
+            is AppIntent.ToggleCustomModelUrl -> {
+                _state.update {
+                    when (intent.role) {
+                        "reasoning" -> it.copy(showCustomReasoningUrl = !it.showCustomReasoningUrl)
+                        "action" -> it.copy(showCustomActionUrl = !it.showCustomActionUrl)
+                        "embedding" -> it.copy(showCustomEmbeddingUrl = !it.showCustomEmbeddingUrl)
+                        else -> it
+                    }
+                }
+            }
 
             AppIntent.OpenPeerMeshSheet -> {
                 viewModelScope.launch(Dispatchers.IO) {
                     peerController.refreshLocalNodeInfo()
                 }
-                _state.update { it.copy(showPeerMeshSheet = true) }
+                _state.update {
+                    it.copy(
+                        showPeerMeshSheet = true,
+                        remoteIpDraft = it.remoteIpDraft.ifEmpty { it.peerState.remoteHostIp }
+                    )
+                }
             }
             AppIntent.DismissPeerMeshSheet -> _state.update { it.copy(showPeerMeshSheet = false) }
             is AppIntent.TogglePeerServer -> {
@@ -154,13 +192,21 @@ class AppViewModel(
                 }
             }
             is AppIntent.UpdateRemoteIp -> {
+                _state.update { it.copy(remoteIpDraft = intent.ip) }
                 viewModelScope.launch(Dispatchers.IO) {
                     peerController.updateRemoteEndpoint(intent.ip)
                     compositeClient.refreshTelemetry()
                 }
             }
+            AppIntent.TogglePeerAdvanced -> {
+                _state.update { it.copy(showPeerAdvanced = !it.showPeerAdvanced) }
+            }
             AppIntent.ConnectPeer -> {
+                val targetIp = _state.value.remoteIpDraft
                 viewModelScope.launch(Dispatchers.IO) {
+                    if (targetIp.isNotBlank()) {
+                        peerController.updateRemoteEndpoint(targetIp)
+                    }
                     peerController.connectToPeer()
                     compositeClient.refreshTelemetry()
                 }
@@ -171,6 +217,9 @@ class AppViewModel(
                 }
             }
             is AppIntent.SelectDiscoveredPeer -> {
+                _state.update {
+                    it.copy(remoteIpDraft = "${intent.peer.ipAddress}:${intent.peer.port}")
+                }
                 viewModelScope.launch(Dispatchers.IO) {
                     peerController.updateRemoteEndpoint(intent.peer.ipAddress, intent.peer.port)
                     peerController.connectToPeer()
@@ -206,8 +255,7 @@ class AppViewModel(
     }
 
     fun handleClipboardShortcutPaste(): Boolean {
-        val payload = clipboardPasteHandler.readClipboardSync()
-        return when (payload) {
+        return when (val payload = clipboardPasteHandler.readClipboardSync()) {
             is ClipboardPayload.MediaOrFiles -> {
                 if (payload.files.isNotEmpty()) {
                     captureClipboardMediaFiles(payload.files)

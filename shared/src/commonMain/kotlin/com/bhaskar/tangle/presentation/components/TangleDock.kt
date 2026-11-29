@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,23 +27,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.Res
+import tangle.shared.generated.resources.nav_chat
+import tangle.shared.generated.resources.nav_inbox
+import tangle.shared.generated.resources.nav_quick_capture
+import tangle.shared.generated.resources.nav_search
+import tangle.shared.generated.resources.nav_spaces
 
 enum class TangleDestination(val label: String, val icon: ImageVector) {
     INBOX("Inbox", TangleIcons.Inbox),
     SEARCH("Search", TangleIcons.Search),
     SPACES("Spaces", TangleIcons.Grid),
-    ASK_AI("Chat", TangleIcons.SparkleChat);
+    ASK_AI("Ask", TangleIcons.Ask);
 
     @Composable
     fun localizedLabel(): String = when (this) {
@@ -55,9 +63,9 @@ enum class TangleDestination(val label: String, val icon: ImageVector) {
 
 /**
  * Floating Dock:
- * - Capsule bar holding 3 primary destinations: Inbox | Search | Spaces
- * - Responsive tab layout: Column on narrow screens, Row on wider screens
- * - Detached circular Chat button floating to the right of the bar
+ * - Elevated capsule bar holding 3 primary destinations: Inbox | Search | Spaces
+ * - Responsive tab layout: compact stacked on narrow screens, inline row on wider screens
+ * - Detached circular Ask button floating beside the capsule
  */
 @Composable
 fun TangleDock(
@@ -73,24 +81,26 @@ fun TangleDock(
             TangleDestination.SPACES
         )
     }
+    val shadowColor = if (TangleTheme.colors.isDark) Color.Black.copy(alpha = 0.45f) else Color(0x1F141417)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 36.dp, end = 36.dp, bottom = 40.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = TangleTheme.dimens.spacing.screenGutter, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        val chatButtonSize = 58.dp
-        val dockGap = 12.dp
+        val chatButtonSize = 56.dp
+        val dockGap = 10.dp
         val extraCaptureSpace = if (onCaptureClick != null) chatButtonSize + dockGap else 0.dp
         val barAvailableWidth = maxWidth - chatButtonSize - dockGap - extraCaptureSpace
-        val useRowLayout = barAvailableWidth >= 312.dp
-        val barHeight = if (useRowLayout) 56.dp else 60.dp
+        val useRowLayout = barAvailableWidth >= 300.dp
+        val barHeight = 56.dp
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 492.dp),
+                .widthIn(max = 460.dp),
             horizontalArrangement = Arrangement.spacedBy(dockGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -99,23 +109,30 @@ fun TangleDock(
                 modifier = Modifier
                     .weight(1f)
                     .height(barHeight)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(TangleTheme.colors.surface)
-                    .border(1.dp, TangleTheme.colors.hairline, RoundedCornerShape(percent = 50))
-                    .padding(5.dp),
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = shadowColor,
+                        spotColor = shadowColor
+                    )
+                    .clip(CircleShape)
+                    .background(TangleTheme.colors.surfaceElevated)
+                    .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 barDestinations.forEach { destination ->
                     val isSelected = destination == currentDestination
+                    val interactionSource = remember { MutableInteractionSource() }
                     val pillBg by animateColorAsState(
                         targetValue = if (isSelected) TangleTheme.colors.ink else Color.Transparent,
-                        animationSpec = TangleSpring.ColorSnappy,
+                        animationSpec = TangleSpring.ColorSort,
                         label = "dockPillBg"
                     )
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) TangleTheme.colors.onInk else TangleTheme.colors.ink2,
-                        animationSpec = TangleSpring.ColorSnappy,
+                        animationSpec = TangleSpring.ColorSort,
                         label = "dockContentColor"
                     )
 
@@ -123,10 +140,11 @@ fun TangleDock(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(percent = 50))
+                            .tanglePressScale(interactionSource, pressedScale = 0.96f)
+                            .clip(CircleShape)
                             .background(pillBg)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = interactionSource,
                                 indication = null,
                                 role = Role.Tab,
                                 onClick = { onNavigate(destination) }
@@ -163,11 +181,11 @@ fun TangleDock(
                                     imageVector = destination.icon,
                                     contentDescription = destination.localizedLabel(),
                                     tint = contentColor,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Text(
                                     text = destination.localizedLabel(),
-                                    style = TangleTheme.typography.label,
+                                    style = TangleTheme.typography.caption,
                                     color = contentColor,
                                     maxLines = 1,
                                     softWrap = false,
@@ -179,15 +197,22 @@ fun TangleDock(
                 }
             }
 
-            // Detached Floating Chat Action Button
+            // Detached Floating Ask Action Button (borderless ink circle)
+            val askInteractionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(chatButtonSize)
+                    .tanglePressScale(askInteractionSource, pressedScale = 0.93f)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = shadowColor,
+                        spotColor = shadowColor
+                    )
                     .clip(CircleShape)
                     .background(TangleTheme.colors.ink)
-                    .border(1.dp, TangleTheme.colors.hairline, CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = askInteractionSource,
                         indication = null,
                         role = Role.Button,
                         onClick = { onNavigate(TangleDestination.ASK_AI) }
@@ -198,19 +223,26 @@ fun TangleDock(
                     imageVector = TangleDestination.ASK_AI.icon,
                     contentDescription = TangleDestination.ASK_AI.localizedLabel(),
                     tint = TangleTheme.colors.onInk,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            // Optional Detached CaptureFab (only if explicitly provided)
             if (onCaptureClick != null) {
+                val captureInteractionSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(chatButtonSize)
+                        .tanglePressScale(captureInteractionSource, pressedScale = 0.93f)
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = CircleShape,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor
+                        )
                         .clip(CircleShape)
                         .background(TangleTheme.colors.ink)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = captureInteractionSource,
                             indication = null,
                             role = Role.Button,
                             onClick = onCaptureClick

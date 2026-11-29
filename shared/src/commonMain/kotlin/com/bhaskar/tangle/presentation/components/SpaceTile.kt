@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,12 +28,13 @@ import com.bhaskar.tangle.presentation.theme.InkOnFill
 import com.bhaskar.tangle.presentation.theme.InkOnFill2
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.tanglePressScale
 import kotlin.time.Instant
 
 /**
  * Color-block Bento Space Tiles:
- * - Hero Tile: 2 columns wide, 176 dp, full pigment fill, 16x4 dot field
- * - Compact Tile: 1 column wide, 148 dp, 8x4 dot field, tonal background in dark mode
+ * - Hero Tile: full-span, 176 dp, full pigment fill, 18x4 dot field, tabular numeral count
+ * - Compact Tile: 1 column wide, 148 dp, 9x4 dot field, tonal dark mode treatment with razor-thin edge
  */
 object SpaceTile {
 
@@ -46,17 +46,18 @@ object SpaceTile {
         onClick: () -> Unit,
         modifier: Modifier = Modifier
     ) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(22.dp)
+        val interactionSource = remember { MutableInteractionSource() }
 
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(176.dp)
+                .tanglePressScale(interactionSource, pressedScale = 0.98f)
                 .clip(shape)
                 .background(pigment.fill)
-                .border(1.dp, Color(0x2216161A), shape)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     role = Role.Button,
                     onClick = onClick
@@ -67,14 +68,13 @@ object SpaceTile {
                 modifier = Modifier.matchParentSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // 16x4 Dot Field
                 DotField(
                     itemCount = space.itemCount,
-                    cols = 16,
+                    cols = 18,
                     rows = 4,
                     height = 42.dp,
                     activeDotColor = InkOnFill,
-                    inactiveDotColor = InkOnFill.copy(alpha = 0.12f)
+                    inactiveDotColor = InkOnFill.copy(alpha = 0.16f)
                 )
 
                 Row(
@@ -82,7 +82,10 @@ object SpaceTile {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = space.name,
                             style = TangleTheme.typography.headline,
@@ -119,7 +122,8 @@ object SpaceTile {
         modifier: Modifier = Modifier
     ) {
         val isDark = TangleTheme.colors.isDark
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(22.dp)
+        val interactionSource = remember { MutableInteractionSource() }
 
         val bgColor = if (isDark) pigment.darkTonalBg else pigment.fill
         val titleColor = if (isDark) pigment.fill else InkOnFill
@@ -131,11 +135,15 @@ object SpaceTile {
             modifier = modifier
                 .fillMaxWidth()
                 .height(148.dp)
+                .tanglePressScale(interactionSource, pressedScale = 0.975f)
                 .clip(shape)
                 .background(bgColor)
-                .border(1.dp, if (isDark) Color.Transparent else Color(0x2216161A), shape)
+                .then(
+                    if (isDark) Modifier.border(0.5.dp, pigment.fill.copy(alpha = 0.18f), shape)
+                    else Modifier
+                )
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     role = Role.Button,
                     onClick = onClick
@@ -146,14 +154,13 @@ object SpaceTile {
                 modifier = Modifier.matchParentSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // 8x4 Dot Field
                 DotField(
                     itemCount = space.itemCount,
-                    cols = 8,
+                    cols = 9,
                     rows = 4,
                     height = 36.dp,
                     activeDotColor = dotColor,
-                    inactiveDotColor = dotColor.copy(alpha = 0.12f)
+                    inactiveDotColor = dotColor.copy(alpha = 0.16f)
                 )
 
                 Row(
@@ -161,12 +168,15 @@ object SpaceTile {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = space.name,
                             style = TangleTheme.typography.title,
                             color = titleColor,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -197,7 +207,7 @@ fun SpaceTileHeroPreview() {
         SpaceTile.Hero(
             space = Space(SpaceId("1"), "Japan Trip", Instant.fromEpochMilliseconds(1700000000000L), 8),
             pigment = SpacePigment.TANGERINE,
-            metaLine = "Updated 2h ago · 3 PDFs, 2 receipts",
+            metaLine = "8 items",
             onClick = {}
         )
     }
@@ -210,7 +220,7 @@ fun SpaceTileCompactDarkPreview() {
         SpaceTile.Compact(
             space = Space(SpaceId("2"), "Taxes 2026", Instant.fromEpochMilliseconds(1700000000000L), 12),
             pigment = SpacePigment.MUSTARD,
-            metaLine = "Updated Mon · 12 items",
+            metaLine = "12 items",
             onClick = {}
         )
     }
@@ -223,7 +233,7 @@ fun SpaceTileCompactLightPreview() {
         SpaceTile.Compact(
             space = Space(SpaceId("3"), "Architecture", Instant.fromEpochMilliseconds(1700000000000L), 5),
             pigment = SpacePigment.LEAF,
-            metaLine = "Updated yesterday · 5 items",
+            metaLine = "5 items",
             onClick = {}
         )
     }
@@ -236,7 +246,7 @@ fun SpaceTileHeroDarkPreview() {
         SpaceTile.Hero(
             space = Space(SpaceId("4"), "Deep Research", Instant.fromEpochMilliseconds(1700000000000L), 14),
             pigment = SpacePigment.LILAC,
-            metaLine = "Updated 1h ago · 14 items",
+            metaLine = "14 items",
             onClick = {}
         )
     }

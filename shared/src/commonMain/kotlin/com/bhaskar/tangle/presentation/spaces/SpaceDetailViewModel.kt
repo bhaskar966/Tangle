@@ -87,6 +87,24 @@ class SpaceDetailViewModel(
             is SpaceDetailIntent.DismissSelectedAction -> {
                 _state.update { it.copy(selectedAction = null) }
             }
+
+            is SpaceDetailIntent.OpenPreview -> _state.update { it.copy(previewTargetId = intent.itemId) }
+            SpaceDetailIntent.DismissPreview -> _state.update { it.copy(previewTargetId = null) }
+            is SpaceDetailIntent.OpenMoveDialog -> _state.update {
+                it.copy(moveTargetId = intent.itemId, moveNewSpaceName = "")
+            }
+            is SpaceDetailIntent.UpdateMoveNewSpaceName -> _state.update {
+                it.copy(moveNewSpaceName = intent.name)
+            }
+            SpaceDetailIntent.DismissMoveDialog -> _state.update {
+                it.copy(moveTargetId = null, moveNewSpaceName = "")
+            }
+            is SpaceDetailIntent.RequestDeleteConfirm -> _state.update {
+                it.copy(deleteConfirmItemId = intent.itemId)
+            }
+            SpaceDetailIntent.DismissDeleteConfirm -> _state.update {
+                it.copy(deleteConfirmItemId = null)
+            }
         }
     }
 

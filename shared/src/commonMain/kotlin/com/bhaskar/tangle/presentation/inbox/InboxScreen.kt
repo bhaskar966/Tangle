@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,9 +20,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,19 +35,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import tangle.shared.generated.resources.*
-import com.bhaskar.tangle.presentation.theme.dimens
 import com.bhaskar.tangle.domain.inference.ModelStatus
 import com.bhaskar.tangle.domain.model.ContentType
 import com.bhaskar.tangle.domain.model.ExtractionStatus
@@ -64,16 +62,18 @@ import com.bhaskar.tangle.presentation.components.TangleIcons
 import com.bhaskar.tangle.presentation.preview.MediaPreviewDialog
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import com.bhaskar.tangle.presentation.theme.dimens
+import org.jetbrains.compose.resources.stringResource
+import tangle.shared.generated.resources.*
 import kotlin.time.Instant
 
 /**
  * Inbox Screen: "The Sorting Table":
- * - Top: Display title "Inbox" + Wi-Fi Peer Sync + AI Cascade + Overflow menu (⋮)
- * - Dual "Drop or Ask" composer (sunken, instant capture or recall)
- * - Sorting strip with progress dots and plain language status
- * - Outline filter pills: All, Unsorted, Space pills with pigment dots
- * - 2-column masonry grid of FragmentCard variants with earned color
- * - Empty state with 7x5 dot field and "Load 8 Sample Memories" button
+ * - Strict 20 dp horizontal gutter across header, composer, filter row, and adaptive grid
+ * - Dual "Drop or Ask" composer
+ * - Sorting strip with progress dots (visible only while sorting or reviewing failed)
+ * - Outline filter pills with earned Space pigment dots
+ * - Adaptive 2+ column grid of FragmentCard variants
  */
 @Composable
 fun InboxScreen(
@@ -91,20 +91,26 @@ fun InboxScreen(
     onClearStagedDraft: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var composerText by remember { mutableStateOf("") }
-
     LaunchedEffect(stagedDraftText) {
         if (!stagedDraftText.isNullOrBlank()) {
-            composerText = if (composerText.isBlank()) stagedDraftText else "$composerText\n$stagedDraftText"
+            onIntent(InboxIntent.AppendStagedDraft(stagedDraftText))
             onClearStagedDraft?.invoke()
         }
     }
-    var previewTarget by remember { mutableStateOf<Item?>(null) }
-    var captionTarget by remember { mutableStateOf<Item?>(null) }
-    var moveTarget by remember { mutableStateOf<Item?>(null) }
-    var deleteConfirmItem by remember { mutableStateOf<Item?>(null) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+
+    val previewTarget = remember(state.previewTargetId, state.items) {
+        state.previewTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val captionTarget = remember(state.captionTargetId, state.items) {
+        state.captionTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val moveTarget = remember(state.moveTargetId, state.items) {
+        state.moveTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val deleteConfirmItem = remember(state.deleteConfirmItemId, state.items) {
+        state.deleteConfirmItemId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
 
     val filterMode = state.filterMode
     val filterSpaceId = state.filterSpaceId
@@ -112,17 +118,19 @@ fun InboxScreen(
     val failedCount = state.failedCount
     val unsortedCount = state.unsortedCount
     val spacesById = state.spacesById
+    val gutter = TangleTheme.dimens.spacing.screenGutter
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(TangleTheme.colors.canvas)
     ) {
-        // --- TOP BAR: Display title + Peer Mesh & AI Models buttons ---
+        // --- TOP BAR ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TangleTheme.dimens.spacing.xxl, vertical = TangleTheme.dimens.spacing.lg),
+                .padding(horizontal = gutter, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -132,7 +140,7 @@ fun InboxScreen(
                 color = TangleTheme.colors.ink
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircleIconButton(
@@ -149,23 +157,25 @@ fun InboxScreen(
                     CircleIconButton(
                         icon = TangleIcons.MoreHorizontal,
                         contentDescription = stringResource(Res.string.space_detail_actions_title),
-                        onClick = { showOverflowMenu = true }
+                        onClick = { onIntent(InboxIntent.SetOverflowMenuVisible(true)) }
                     )
                     DropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false }
+                        expanded = state.showOverflowMenu,
+                        onDismissRequest = { onIntent(InboxIntent.SetOverflowMenuVisible(false)) },
+                        containerColor = TangleTheme.colors.surfaceElevated,
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.inbox_load_sample_dataset), style = TangleTheme.typography.body) },
+                            text = { Text(stringResource(Res.string.inbox_load_sample_dataset), style = TangleTheme.typography.bodySmall) },
                             onClick = {
-                                showOverflowMenu = false
+                                onIntent(InboxIntent.SetOverflowMenuVisible(false))
                                 onIntent(InboxIntent.SeedDemoItems)
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.inbox_recluster_all), style = TangleTheme.typography.body) },
+                            text = { Text(stringResource(Res.string.inbox_recluster_all), style = TangleTheme.typography.bodySmall) },
                             onClick = {
-                                showOverflowMenu = false
+                                onIntent(InboxIntent.SetOverflowMenuVisible(false))
                                 onIntent(InboxIntent.ReclusterAll)
                             }
                         )
@@ -176,23 +186,24 @@ fun InboxScreen(
 
         // --- DUAL "DROP OR ASK" COMPOSER ---
         Composer(
-            value = composerText,
-            onValueChange = { composerText = it },
+            value = state.composerText,
+            onValueChange = { onIntent(InboxIntent.UpdateComposerText(it)) },
+            activeMode = state.composerMode,
+            onModeChange = { onIntent(InboxIntent.SelectComposerMode(it)) },
             onSubmit = {
-                if (composerText.isNotBlank()) {
-                    onIntent(InboxIntent.AddNote(composerText.trim()))
-                    composerText = ""
+                if (state.composerText.isNotBlank()) {
+                    onIntent(InboxIntent.AddNote(state.composerText.trim()))
                 }
             },
             onPickFile = onPickFile,
             onAskSubmit = { query ->
-                composerText = ""
+                onIntent(InboxIntent.ClearComposer)
                 onAskAI(query)
             },
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = gutter, vertical = 2.dp)
         )
 
-        // --- SORTING STRIP (only while sorting or reviewing failed) ---
+        // --- SORTING STRIP ---
         if (clusteringProgress.isClustering) {
             val total = clusteringProgress.totalInBatch.coerceAtLeast(1)
             val current = (clusteringProgress.completedInBatch + 1).coerceAtMost(total)
@@ -201,7 +212,7 @@ fun InboxScreen(
                 processedCount = current,
                 totalCount = total,
                 failedCount = failedCount,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp)
             )
         } else if (failedCount > 0) {
             SortingStrip(
@@ -210,7 +221,7 @@ fun InboxScreen(
                 totalCount = failedCount,
                 failedCount = failedCount,
                 onReviewClick = { onIntent(InboxIntent.SelectFilter(3, null)) },
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp)
             )
         }
 
@@ -219,8 +230,8 @@ fun InboxScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = TangleTheme.dimens.spacing.lg, vertical = TangleTheme.dimens.spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
+                .padding(horizontal = gutter, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterPill(
                 label = stringResource(Res.string.filter_all),
@@ -235,7 +246,6 @@ fun InboxScreen(
                 onClick = { onIntent(InboxIntent.SelectFilter(1, null)) }
             )
 
-            // Space filter pills with earned color pigment dot
             state.spaces.forEach { space ->
                 val pigment = SpacePigment.forSpace(space)
                 FilterPill(
@@ -257,32 +267,31 @@ fun InboxScreen(
             }
         }
 
-        // --- BODY: 2-COLUMN MASONRY GRID ---
+        // --- BODY: ADAPTIVE GRID ---
         if (state.isLoading) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                DotPulse(modifier = Modifier.size(TangleTheme.dimens.component.buttonHeight))
+                DotPulse(modifier = Modifier.size(36.dp))
             }
         } else if (filteredItems.isEmpty()) {
-            // Empty state: 7x5 field of meterOff dots + copy + "Try with sample items"
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(TangleTheme.dimens.spacing.xxl),
+                    .padding(horizontal = gutter)
+                    .padding(bottom = 84.dp + navBottom),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
-                    modifier = Modifier.padding(bottom = TangleTheme.dimens.spacing.xxxl)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DotField(
                         itemCount = 0,
                         cols = 7,
                         rows = 5,
-                        height = 60.dp,
+                        height = 52.dp,
                         inactiveDotColor = TangleTheme.colors.meterOff
                     )
                     Text(
@@ -311,16 +320,16 @@ fun InboxScreen(
         } else {
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 164.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = TangleTheme.dimens.spacing.lg,
-                    end = TangleTheme.dimens.spacing.lg,
-                    top = TangleTheme.dimens.spacing.sm,
-                    bottom = 120.dp
+                    start = gutter,
+                    end = gutter,
+                    top = 4.dp,
+                    bottom = 112.dp + navBottom
                 ),
-                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md),
-                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.md)
+                horizontalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.gridGap),
+                verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.gridGap)
             ) {
                 items(
                     items = filteredItems,
@@ -334,38 +343,41 @@ fun InboxScreen(
                         item = item,
                         spaceName = space?.name,
                         pigment = pigment,
-                        onClick = { previewTarget = item },
+                        onClick = { onIntent(InboxIntent.OpenPreview(item.id)) },
                         onLongClick = { onItemLongPress(item.id) },
                         onWhyClick = { onItemLongPress(item.id) },
-                        onEditCaption = { captionTarget = item },
-                        onMoveToSpace = { moveTarget = item },
+                        onEditCaption = { onIntent(InboxIntent.OpenCaptionDialog(item.id)) },
+                        onMoveToSpace = { onIntent(InboxIntent.OpenMoveDialog(item.id)) },
                         onUncluster = if (item.spaceId != null) {
                             { onIntent(InboxIntent.MoveItem(item.id, null)) }
                         } else {
                             null
                         },
-                        onDelete = { deleteConfirmItem = item }
+                        onDelete = { onIntent(InboxIntent.RequestDeleteConfirm(item.id)) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
         }
     }
 
-    // --- OVERLAYS: PREVIEWS & OVERRIDES ---
+    // --- OVERLAYS ---
     previewTarget?.let { item ->
         MediaPreviewDialog(
             item = item,
-            onDismiss = { previewTarget = null }
+            onDismiss = { onIntent(InboxIntent.DismissPreview) }
         )
     }
 
     deleteConfirmItem?.let { item ->
         AlertDialog(
-            onDismissRequest = { deleteConfirmItem = null },
-            title = { Text("Delete Memory", style = TangleTheme.typography.title) },
+            onDismissRequest = { onIntent(InboxIntent.DismissDeleteConfirm) },
+            containerColor = TangleTheme.colors.surface,
+            shape = TangleTheme.shapes.card,
+            title = { Text("Delete item", style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
             text = {
                 Text(
-                    "Are you sure you want to permanently delete this item? This action cannot be undone.",
+                    "This removes the item permanently from your device.",
                     style = TangleTheme.typography.body,
                     color = TangleTheme.colors.ink2
                 )
@@ -374,7 +386,7 @@ fun InboxScreen(
                 Button(
                     onClick = {
                         onIntent(InboxIntent.DeleteItem(item.id))
-                        deleteConfirmItem = null
+                        onIntent(InboxIntent.DismissDeleteConfirm)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TangleTheme.colors.danger,
@@ -386,39 +398,42 @@ fun InboxScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmItem = null }) {
-                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label)
+                TextButton(onClick = { onIntent(InboxIntent.DismissDeleteConfirm) }) {
+                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
                 }
             }
         )
     }
 
     captionTarget?.let { item ->
-        var caption by remember(item) { mutableStateOf(item.extractedText.orEmpty()) }
         AlertDialog(
-            onDismissRequest = { captionTarget = null },
-            title = { Text(stringResource(Res.string.inbox_manual_caption_title), style = TangleTheme.typography.title) },
+            onDismissRequest = { onIntent(InboxIntent.DismissCaptionDialog) },
+            containerColor = TangleTheme.colors.surface,
+            shape = TangleTheme.shapes.card,
+            title = { Text(stringResource(Res.string.inbox_manual_caption_title), style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
             text = {
                 OutlinedTextField(
-                    value = caption,
-                    onValueChange = { caption = it },
+                    value = state.captionDraft,
+                    onValueChange = { onIntent(InboxIntent.UpdateCaptionDraft(it)) },
                     placeholder = { Text(stringResource(Res.string.inbox_manual_caption_placeholder)) },
                     modifier = Modifier.fillMaxWidth().height(120.dp),
-                    shape = RoundedCornerShape(TangleTheme.dimens.radius.lg)
+                    shape = RoundedCornerShape(TangleTheme.dimens.radius.md)
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onIntent(InboxIntent.CaptionItem(item.id, caption))
-                        captionTarget = null
+                        onIntent(InboxIntent.CaptionItem(item.id, state.captionDraft))
+                        onIntent(InboxIntent.DismissCaptionDialog)
                     },
-                    enabled = caption.isNotBlank(),
+                    enabled = state.captionDraft.isNotBlank(),
                     shape = CircleShape
                 ) { Text(stringResource(Res.string.inbox_save_and_sort), style = TangleTheme.typography.label) }
             },
             dismissButton = {
-                TextButton(onClick = { captionTarget = null }) { Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label) }
+                TextButton(onClick = { onIntent(InboxIntent.DismissCaptionDialog) }) {
+                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
+                }
             }
         )
     }
@@ -427,14 +442,16 @@ fun InboxScreen(
         MoveOrSplitItemDialog(
             item = item,
             spaces = state.spaces,
-            onDismiss = { moveTarget = null },
+            newSpaceName = state.moveNewSpaceName,
+            onNewSpaceNameChange = { onIntent(InboxIntent.UpdateMoveNewSpaceName(it)) },
+            onDismiss = { onIntent(InboxIntent.DismissMoveDialog) },
             onMoveToSpace = { targetId ->
                 onIntent(InboxIntent.MoveItem(item.id, targetId))
-                moveTarget = null
+                onIntent(InboxIntent.DismissMoveDialog)
             },
             onSplitToNewSpace = { name ->
                 onIntent(InboxIntent.SplitToNewSpace(item.id, name))
-                moveTarget = null
+                onIntent(InboxIntent.DismissMoveDialog)
             }
         )
     }
@@ -444,23 +461,26 @@ fun InboxScreen(
 fun MoveOrSplitItemDialog(
     item: Item,
     spaces: List<Space>,
+    newSpaceName: String = "",
+    onNewSpaceNameChange: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onMoveToSpace: (SpaceId?) -> Unit,
     onSplitToNewSpace: (String) -> Unit
 ) {
-    var newSpaceName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.inbox_move_or_split_title), style = TangleTheme.typography.title) },
+        containerColor = TangleTheme.colors.surface,
+        shape = TangleTheme.shapes.card,
+        title = { Text(stringResource(Res.string.inbox_move_or_split_title), style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(TangleTheme.dimens.spacing.sm)
             ) {
-                Text(stringResource(Res.string.inbox_or_split_new_space), style = TangleTheme.typography.label)
+                Text(stringResource(Res.string.inbox_or_split_new_space), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
                 OutlinedTextField(
                     value = newSpaceName,
-                    onValueChange = { newSpaceName = it },
+                    onValueChange = onNewSpaceNameChange,
                     placeholder = { Text(stringResource(Res.string.inbox_new_space_name_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -477,19 +497,31 @@ fun MoveOrSplitItemDialog(
 
                 HorizontalDivider(color = TangleTheme.colors.hairline, modifier = Modifier.padding(vertical = 4.dp))
 
-                Text(stringResource(Res.string.inbox_select_existing_space), style = TangleTheme.typography.label)
+                Text(stringResource(Res.string.inbox_select_existing_space), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
                 spaces.forEach { sp ->
                     val isCurrent = item.spaceId == sp.id
+                    val pigment = SpacePigment.forSpace(sp)
                     OutlinedButton(
                         onClick = { onMoveToSpace(sp.id) },
                         enabled = !isCurrent,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(TangleTheme.dimens.radius.md)
                     ) {
-                        Text(
-                            text = if (isCurrent) "${sp.name} (Current)" else "${sp.name} (${sp.itemCount} items)",
-                            style = TangleTheme.typography.body
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(pigment.fill)
+                            )
+                            Text(
+                                text = if (isCurrent) "${sp.name} (Current)" else "${sp.name} · ${sp.itemCount}",
+                                style = TangleTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
                 if (item.spaceId != null) {
@@ -504,7 +536,9 @@ fun MoveOrSplitItemDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label) }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
+            }
         }
     )
 }

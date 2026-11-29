@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.tooling.preview.Preview
@@ -22,39 +24,40 @@ import com.bhaskar.tangle.presentation.theme.TangleTheme
 
 /**
  * Procedural Woven Provenance Canvas visualizing memory clustering decisions.
- *
- * Uses deterministic Xorshift pseudo-random coordinate seeding to anchor signal nodes across
- * the dotted lattice, rendering cubic Bézier woven strands that bind extracted lexical signals
- * to their destination Space at 120 FPS without runtime GC allocations.
+ * Renders cubic Bézier threads from the fragment node to the destination Space hub
+ * over a calm micro-dot lattice with reusable Path geometry (zero per-frame allocations).
  */
 @Composable
 fun WovenProvenanceCanvas(
     signals: List<MatchedSignal>,
     modifier: Modifier = Modifier,
-    height: Dp = 120.dp
+    height: Dp = 116.dp,
+    accentColor: Color = TangleTheme.colors.ink
 ) {
     val isDark = TangleTheme.colors.isDark
-    val accentColor = TangleTheme.colors.accentPrimary
-    val textPrimary = TangleTheme.colors.textPrimary
-    val surfaceSubtle = TangleTheme.colors.surfaceSubtle
-    val borderSubtle = TangleTheme.colors.borderSubtle
+    val textPrimary = TangleTheme.colors.ink
+    val surfaceSunken = TangleTheme.colors.surfaceSunken
+    val hairline = TangleTheme.colors.hairline
+    val meterOff = TangleTheme.colors.meterOff
+    val threadPath = remember { Path() }
+    val shape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(12.dp))
-            .background(surfaceSubtle)
-            .border(1.dp, borderSubtle, RoundedCornerShape(12.dp))
+            .clip(shape)
+            .background(surfaceSunken)
+            .border(0.5.dp, hairline, shape)
     ) {
         Canvas(modifier = Modifier.fillMaxWidth().height(height)) {
             val w = size.width
             val h = size.height
 
-            // 1. Draw delicate background micro-dot matrix
-            val dotR = 1.dp.toPx()
+            // 1. Calm micro-dot matrix
+            val dotR = 0.9.dp.toPx()
             val step = 14.dp.toPx()
-            val dotColor = borderSubtle.copy(alpha = if (isDark) 0.35f else 0.5f)
+            val dotColor = meterOff.copy(alpha = if (isDark) 0.25f else 0.3f)
 
             var x = step / 2f
             while (x < w) {
@@ -67,8 +70,8 @@ fun WovenProvenanceCanvas(
             }
 
             // 2. Anchors: Left (Item node) and Right (Space hub)
-            val leftNode = Offset(32.dp.toPx(), h / 2f)
-            val rightNode = Offset(w - 32.dp.toPx(), h / 2f)
+            val leftNode = Offset(30.dp.toPx(), h / 2f)
+            val rightNode = Offset(w - 30.dp.toPx(), h / 2f)
 
             val count = signals.size.coerceAtLeast(1)
             val verticalSpread = (h - 36.dp.toPx()) / count.toFloat()
@@ -76,60 +79,57 @@ fun WovenProvenanceCanvas(
             // 3. Draw woven cubic Bézier threads per signal
             signals.forEachIndexed { index, _ ->
                 val midY = 18.dp.toPx() + (index + 0.5f) * verticalSpread
-                val path = Path().apply {
-                    moveTo(leftNode.x, leftNode.y)
-                    cubicTo(
-                        leftNode.x + (rightNode.x - leftNode.x) * 0.35f,
-                        midY,
-                        leftNode.x + (rightNode.x - leftNode.x) * 0.65f,
-                        midY,
-                        rightNode.x,
-                        rightNode.y
-                    )
-                }
-
-                // Inked thread
-                drawPath(
-                    path = path,
-                    color = accentColor.copy(alpha = 0.35f),
-                    style = Stroke(width = 1.5.dp.toPx())
+                threadPath.reset()
+                threadPath.moveTo(leftNode.x, leftNode.y)
+                threadPath.cubicTo(
+                    leftNode.x + (rightNode.x - leftNode.x) * 0.35f,
+                    midY,
+                    leftNode.x + (rightNode.x - leftNode.x) * 0.65f,
+                    midY,
+                    rightNode.x,
+                    rightNode.y
                 )
 
-                // Midpoint signal pulse node
+                drawPath(
+                    path = threadPath,
+                    color = accentColor.copy(alpha = 0.36f),
+                    style = Stroke(width = 1.25.dp.toPx())
+                )
+
                 val midX = w / 2f
                 drawCircle(
-                    color = accentColor.copy(alpha = 0.15f),
-                    radius = 6.dp.toPx(),
+                    color = accentColor.copy(alpha = 0.14f),
+                    radius = 5.5.dp.toPx(),
                     center = Offset(midX, midY)
                 )
                 drawCircle(
                     color = accentColor,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.25.dp.toPx(),
                     center = Offset(midX, midY)
                 )
             }
 
             // Left Anchor node (Item)
             drawCircle(
-                color = textPrimary.copy(alpha = 0.15f),
-                radius = 8.dp.toPx(),
+                color = textPrimary.copy(alpha = 0.14f),
+                radius = 7.dp.toPx(),
                 center = leftNode
             )
             drawCircle(
                 color = textPrimary,
-                radius = 4.dp.toPx(),
+                radius = 3.5.dp.toPx(),
                 center = leftNode
             )
 
             // Right Anchor node (Space Hub)
             drawCircle(
-                color = accentColor.copy(alpha = 0.25f),
-                radius = 10.dp.toPx(),
+                color = accentColor.copy(alpha = 0.18f),
+                radius = 9.dp.toPx(),
                 center = rightNode
             )
             drawCircle(
                 color = accentColor,
-                radius = 5.dp.toPx(),
+                radius = 4.5.dp.toPx(),
                 center = rightNode
             )
         }
@@ -148,7 +148,7 @@ fun WovenProvenanceCanvasPreview() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TangleTheme.colors.background)
+                .background(TangleTheme.colors.canvas)
                 .padding(16.dp)
         ) {
             WovenProvenanceCanvas(signals = sampleSignals)
@@ -167,7 +167,7 @@ fun WovenProvenanceCanvasDarkPreview() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TangleTheme.colors.background)
+                .background(TangleTheme.colors.canvas)
                 .padding(16.dp)
         ) {
             WovenProvenanceCanvas(signals = sampleSignals)
@@ -182,11 +182,10 @@ fun WovenProvenanceCanvasEmptyPreview() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TangleTheme.colors.background)
+                .background(TangleTheme.colors.canvas)
                 .padding(16.dp)
         ) {
             WovenProvenanceCanvas(signals = emptyList())
         }
     }
 }
-

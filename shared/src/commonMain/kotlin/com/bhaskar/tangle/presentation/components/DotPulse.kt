@@ -21,8 +21,8 @@ import kotlin.math.sin
 
 /**
  * 3x3 Dot Pulse Matrix:
- * - Gentle ripple wave, 900 ms loop
- * - Replaces spinner with calm tactile dot motion
+ * - Calm organic ripple wave (1000 ms loop)
+ * - Replaces mechanical spinners with Tangle's tactile dot motif
  */
 @Composable
 fun DotPulse(
@@ -35,27 +35,27 @@ fun DotPulse(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "phase"
     )
 
     Canvas(modifier = modifier.size(size)) {
-        val radius = 2.0.dp.toPx()
+        val radius = 1.75.dp.toPx()
         val stepX = (this.size.width - 2 * radius) / 2f
         val stepY = (this.size.height - 2 * radius) / 2f
 
         for (r in 0 until 3) {
             for (c in 0 until 3) {
-                val delay = (r + c) * 0.45f
-                val wave = ((sin(phase + delay) + 1f) / 2f).coerceIn(0.15f, 1f)
+                val delay = (r + c) * 0.48f
+                val wave = ((sin(phase + delay) + 1f) / 2f).coerceIn(0.18f, 1f)
                 val cx = radius + c * stepX
                 val cy = radius + r * stepY
 
                 drawCircle(
                     color = dotColor.copy(alpha = wave),
-                    radius = radius * (0.8f + 0.35f * wave),
+                    radius = radius * (0.78f + 0.32f * wave),
                     center = Offset(cx, cy)
                 )
             }

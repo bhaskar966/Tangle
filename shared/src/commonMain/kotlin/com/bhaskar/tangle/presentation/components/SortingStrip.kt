@@ -1,6 +1,7 @@
 package com.bhaskar.tangle.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,16 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.bhaskar.tangle.presentation.theme.TangleSpring
 import com.bhaskar.tangle.presentation.theme.TangleTheme
+import kotlin.math.roundToInt
 
 /**
  * Sorting Strip:
- * - Displays active sorting progress with dot meter or failure status
+ * - Displays active sorting progress with Swiss micro-dot meter or failure status
  * - Only visible while active sorting or review is pending
  */
 @Composable
@@ -45,29 +49,36 @@ fun SortingStrip(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Dot indicator row (12 dots)
             val dotCols = 12
-            val activeCols = if (totalCount > 0) ((processedCount.toFloat() / totalCount) * dotCols).toInt() else 0
+            val targetProgress = if (totalCount > 0) (processedCount.toFloat() / totalCount).coerceIn(0f, 1f) else 0f
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = TangleSpring.Sort,
+                label = "sortingProgress"
+            )
+            val activeCols = (animatedProgress * dotCols).roundToInt()
             val activeColor = if (failedCount > 0) TangleTheme.colors.danger else TangleTheme.colors.ink
             val inactiveColor = TangleTheme.colors.meterOff
 
             Canvas(
                 modifier = Modifier
-                    .width(96.dp)
+                    .width(88.dp)
                     .height(10.dp)
             ) {
-                val r = 2.0.dp.toPx()
-                val step = (size.width - 2 * r) / (dotCols - 1)
+                val activeR = 1.85.dp.toPx()
+                val inactiveR = 1.15.dp.toPx()
+                val step = (size.width - 2 * activeR) / (dotCols - 1)
                 val cy = size.height / 2f
                 for (i in 0 until dotCols) {
-                    val cx = r + i * step
+                    val cx = activeR + i * step
+                    val isActive = i < activeCols
                     drawCircle(
-                        color = if (i < activeCols) activeColor else inactiveColor,
-                        radius = r,
+                        color = if (isActive) activeColor else inactiveColor,
+                        radius = if (isActive) activeR else inactiveR,
                         center = Offset(cx, cy)
                     )
                 }
@@ -76,7 +87,7 @@ fun SortingStrip(
             val text = when {
                 failedCount > 0 -> "$failedCount couldn't be read · Review"
                 processedCount < totalCount -> "Sorting $processedCount of $totalCount · $backendLabel"
-                else -> "All items sorted · $backendLabel"
+                else -> "Sorted · $backendLabel"
             }
 
             Text(
