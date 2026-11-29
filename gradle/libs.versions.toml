@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "37"
@@ -16,16 +16,17 @@ kotlinx-coroutines = "1.11.0"
 material3 = "1.12.0-alpha03"
 room3 = "2.8.5"
 sqlite = "2.7.1"
-ksp = "2.3.13"
+ksp = "2.3.14"
 workmanager = "2.12.0"
 mlkit-text = "16.0.1"
+pdfbox = "3.0.8"
 pdfbox-android = "2.0.27.0"
-litertlm = "0.19.1"
+litertlm = "0.20.0"
 kotlinx-datetime = "0.8.0"
-kotlinx-serialization = "1.12.0"
+kotlinx-serialization = "1.13.0"
 koin = "4.2.2"
-ktor = "3.6.1"
-filekit = "0.17.0"
+ktor = "3.6.2"
+filekit = "0.17.1"
 ksoup = "0.2.6"
 
 [libraries]
@@ -71,7 +72,7 @@ androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.r
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "workmanager" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-android" }
-pdfbox-jvm = { module = "org.apache.pdfbox:pdfbox", version = "3.0.8" }
+pdfbox-jvm = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 litertlm-jvm = { module = "com.google.ai.edge.litertlm:litertlm-jvm", version.ref = "litertlm" }
