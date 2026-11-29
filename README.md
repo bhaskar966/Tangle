@@ -1,88 +1,140 @@
 # Tangle
 
-**Tangle** is a private, offline-first personal workspace that turns your scattered notes, screenshots, links, and documents into organized **Spaces**—without uploading anything to the cloud.
+**An offline-first personal workspace that turns scattered notes, links, screenshots, and documents into organized, explainable Spaces—right on your device.**
+
+Android · iOS · Desktop (macOS / Windows / Linux) · Kotlin Multiplatform · Local-First AI
 
 ---
 
-## Why it exists
+## What is Tangle?
 
-Important details arrive everywhere: a boarding pass PDF in email, a hotel receipt screenshot, an `.xlsx` expense sheet, and a quick text note. Traditional note apps force you to sort everything into folders by hand. Cloud AI apps make you upload private documents to someone else's server and never explain why they grouped things together.
+Important details arrive fragmented across apps: a flight confirmation PDF in email, a hotel receipt screenshot, an `.xlsx` expense sheet, and a quick text note. Traditional note apps force you to sort everything into folders by hand, while cloud AI tools require uploading private files to remote servers without explaining how they organize your data.
 
-Tangle keeps everything on your own device, organizes it automatically, and shows its work.
-
----
-
-## How Tangle solves it
+**Tangle solves this locally on your device:**
 
 ```mermaid
 flowchart LR
-    A["1. Drop anything in<br/>(note, link, PDF, image)"] --> B["2. Tangle reads it<br/>(text, OCR, web preview)"]
-    B --> C["3. Groups into Spaces<br/>(automatic + explainable)"]
-    C --> D["4. Shows why<br/>(score + matched clues)"]
+    A["1. Drop anything in<br/>(note, link, PDF, image)"] --> B["2. Reads & extracts<br/>(text, OCR, web preview)"]
+    B --> C["3. Groups into Spaces<br/>(automatic + local)"]
+    C --> D["4. Shows why<br/>(score + shared clues)"]
     D --> E["5. Ask & act<br/>(Space chat + quick chips)"]
 ```
 
-1. **Drop anything in:** Paste text, share from another app, or pick files (notes, PDFs, Word/Excel files, CSVs, screenshots, or web links).
-2. **Tangle reads it:** Extracts text on your device—including reading text inside images and fetching readable previews for links.
-3. **Groups into Spaces:** Automatically places related items into **Spaces** (for example, *Kraków Trip* or *Receipts & Expenses*).
-4. **Shows why:** Every item records *why* it was placed in that Space, so you can inspect or move it anytime.
-5. **Ask & act:** Ask questions inside any Space (or across everything) and tap quick action chips like copying a booking code or summing expenses.
-
 ---
 
-## What you can do
+## Key Features
 
-| Feature | What it means for you | Example |
+| Feature | What it does | Example |
 |---|---|---|
-| **Zero-friction capture** | Share from other apps, paste, drag-and-drop, or pick files | Share a flight PDF or paste a web link |
-| **Auto-grouping into Spaces** | Related items are clustered together automatically | Flight + hotel + receipt land in *Kraków Trip* |
-| **"Why is this here?"** | Tap **Why** on any item to see the match score and shared clues | "Shared Date: Oct 14" or "81% similarity" |
-| **Move, split, or unsort** | You always have the final say over where an item lives | Move a receipt to another Space or split it into a new one |
-| **Ask questions (Scoped Chat)** | Chat with one Space—or all items—and see which notes were cited | "What is my flight confirmation code?" |
-| **Instant search** | Search across titles, captions, file text, Spaces, and clues | Type a booking code or city name |
-| **Priority cards** | Time-sensitive or actionable items surface at the top of your Inbox | Upcoming flight or unpaid invoice |
-| **Smart action chips** | One-tap shortcuts extracted from your items | Copy PNR, sum expenses, set reminder, open link |
-| **Works without AI downloads** | Every feature has a built-in fallback if you skip model downloads | Load the 8-item demo dataset immediately |
-| **Optional Wi-Fi device sync** | Sync Spaces and optionally share AI models between your own devices | Laptop helps your phone run AI over home Wi-Fi |
+| **Multi-format capture** | Paste text, share from other apps, drag-and-drop, or pick files (notes, web links, PDF, DOCX, XLSX, CSV/TSV, images) | Share a boarding pass PDF or paste a web article |
+| **Automatic Spaces** | Groups related items into Spaces automatically using on-device similarity and local AI | Flight, hotel receipt, and itinerary land in *Kraków Trip* |
+| **Transparent "Why" sheet** | Tap **Why** on any card to inspect the match score and shared clues behind the grouping | "Shared Date: Oct 14" or "81% similarity" |
+| **Full manual control** | Move items between Spaces, split into a new Space, or unsort anytime—manual choices always stick | Move a receipt into *Taxes* or split out a sub-project |
+| **Space & Global Q&A Chat** | Ask questions inside a single Space or across your entire library, with clickable source citations | "What is my flight confirmation code?" |
+| **Instant search & Priority cards** | Search across titles, captions, file text, Spaces, and clues; time-sensitive items surface in Inbox | Booking codes, dates, amounts, and links highlight automatically |
+| **Smart Action chips** | One-tap shortcuts extracted from your Space items | Copy PNR, sum expenses, set reminder, open link |
+| **Works with zero downloads** | Built-in deterministic fallbacks mean every feature works even without downloaded AI weights | Load the 8-item sample dataset on first launch |
+| **Optional Wi-Fi Peer Mesh** | Sync Spaces across your own devices over local Wi-Fi and optionally share AI inference from a desktop | Let your laptop handle heavy AI tasks for your phone at home |
 
 ---
 
-## Privacy
+## Privacy First
 
-- **On-device by default:** Your notes, files, and AI processing stay on your device. Nothing is sent to a cloud server.
-- **Link previews:** If you save a web URL, Tangle fetches that web page to read its title and text.
-- **Optional model downloads:** AI models are downloaded once if you choose to enable them.
-- **Optional Wi-Fi mesh:** Device-to-device sync and shared AI only run on your local Wi-Fi when you explicitly turn them on.
+- **On-device by default:** Your notes, files, embeddings, and AI inference stay on your device. No cloud accounts or remote servers are used.
+- **Link previews:** When you save a web URL, Tangle fetches that page directly to extract its readable title and text.
+- **Optional model downloads:** On-device AI models are downloaded once only if you choose to enable them.
+- **Local-only Peer Mesh:** Device-to-device sync and shared AI run strictly over your own Wi-Fi network and only when explicitly enabled.
 
 ---
 
-## Supported platforms
+## Installation & Running
 
-| Platform | How it runs |
+### Prerequisites
+- **JDK 21** (if not installed locally, Gradle auto-provisions Azul Zulu 21 via Foojay)
+- **Android Studio** (for Android builds)
+- **Xcode on macOS** (for iOS builds)
+
+### Desktop (macOS / Windows / Linux)
+
+```bash
+git clone <repo-url>
+cd Tangle
+./gradlew :desktopApp:run
+```
+
+To package a native installer (`.dmg`, `.msi`, or `.deb`) for your current OS:
+
+```bash
+./gradlew :desktopApp:packageDistributionForCurrentOS
+```
+
+### Android (Android 8.0+ / API 26+)
+
+```bash
+./gradlew :androidApp:assembleDebug
+```
+
+Or open the repository in **Android Studio** and run the `androidApp` configuration on a device or emulator.
+
+### iOS
+
+Open `iosApp/iosApp.xcodeproj` in **Xcode** and run on a Simulator or physical device. During the Gradle build, `:shared:downloadLiteRtLmFramework` automatically fetches and links `CLiteRTLM.xcframework` (see [docs/architecture/ios-litertlm-gradle-setup.md](docs/architecture/ios-litertlm-gradle-setup.md) for why Gradle manages this instead of SwiftPM).
+
+### Quick First-Run Walkthrough
+1. Launch Tangle and tap **Load sample items (8)** on the **Inbox** screen (works immediately with zero model downloads).
+2. Add your own text note, web link, screenshot, PDF, or spreadsheet.
+3. Switch to **Spaces**, tap **Why** on any item to view grouping clues, or open **Chat** to ask questions grounded in your notes.
+4. *(Optional)* Open **AI Models** in the top bar to download on-device Gemma models, or **Peer Mesh** to sync with another device on your Wi-Fi.
+
+---
+
+## On-Device AI Models
+
+Tangle runs quantized `.litertlm` models locally via **Google LiteRT-LM** (with strict single-model RAM residency and GPU/CPU backend selection). All three models are optional—custom `.litertlm` URLs can also be configured in **AI Models**.
+
+| Role | Default Model | Artifact | Used For |
+|---|---|---|---|
+| **Reasoning** | **Gemma 4 E2B** | `gemma-4-E2B-it.litertlm` | Ambiguous Space matching, Space naming, Space Q&A chat, link summaries |
+| **Smart Actions** | **FunctionGemma 270M** | `mobile-actions_q8_ekv1024.litertlm` | Extracting one-tap shortcut chips (`COPY_VALUE`, `SUM_EXPENSES`, `REMINDER`, `OPEN_LINK`) |
+| **Embeddings** | **EmbeddingGemma 2 270M** | `embeddinggemma-2-text-270m.litertlm` | Semantic vector fingerprints for clustering and hybrid retrieval |
+
+---
+
+## Top Libraries & Tech Stack
+
+Exact pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+
+| Category | Libraries |
 |---|---|
-| **Android** | Native Android app (supports Share Sheet and background processing) |
-| **iOS** | Native iOS app (`iosApp` Xcode project) |
-| **Desktop (macOS / Windows / Linux)** | Native JVM desktop app (supports drag-and-drop and keyboard paste) |
+| **Multiplatform & UI** | Kotlin Multiplatform, Compose Multiplatform, Material 3, AndroidX Lifecycle ViewModel Compose |
+| **On-Device AI** | Google LiteRT-LM (`litertlm-android`, `litertlm-jvm`, `CLiteRTLM.xcframework`) |
+| **Persistence** | Jetpack Room KMP, Bundled SQLite (`sqlite-bundled`), KSP |
+| **Networking & LAN Mesh** | Ktor Client (OkHttp on Android/JVM, Darwin on iOS), Ktor CIO Server, Content Negotiation |
+| **Serialization & Async** | `kotlinx-serialization-json`, `kotlinx-coroutines`, `kotlinx-datetime` |
+| **Document & Web Parsing** | Ksoup (HTML parsing), Apache PDFBox / PDFBox-Android / Apple PDFKit, Google ML Kit & Apple Vision (OCR) |
+| **DI, Files & Background** | Koin (`koin-core`, `koin-compose-viewmodel`), FileKit, AndroidX WorkManager |
 
 ---
 
-## How to use it
+## Development Guide
 
-1. **Open Tangle** on Android, iOS, or Desktop.
-2. **Try the built-in demo:** Tap **"Load Demo Dataset (8 Items)"** on the Inbox screen to see Tangle group notes, receipts, and travel info into Spaces right away—no downloads needed.
-3. **Add your own items:** Paste text, drop a file, or share a link from another app.
-4. **Inspect a Space:** Open **Spaces**, tap any Space to see its items, **Smart Actions**, and tap **Why** on any card to see how it was grouped.
-5. **Ask a question:** Open **Chat** inside a Space (or global chat) and ask anything about your saved items. *(Optional: open **Models & Mesh** in the top bar to download local AI models or link another device on your Wi-Fi.)*
+### Module Layout
 
----
+| Module | Purpose |
+|---|---|
+| `shared` | Kotlin Multiplatform core: `domain`, `data`, `presentation`, `navigation`, `di`, `expect/actual` platform implementations, and tests |
+| `androidApp` | Thin Android application shell |
+| `desktopApp` | JVM Compose Desktop shell |
+| `iosApp` | Xcode project wrapping the `Shared` framework |
 
-## For developers
+### Common Commands
 
-Tangle is a **Kotlin Multiplatform** + **Compose Multiplatform** project (`shared` module + `androidApp`, `desktopApp`, `iosApp` shells) using Room KMP, Koin, Ktor, and LiteRT-LM.
+```bash
+./gradlew :shared:jvmTest            # Run unit & AI eval harness tests on JVM
+./gradlew :desktopApp:run            # Launch Desktop app
+./gradlew :androidApp:assembleDebug  # Build Android debug APK
+```
 
-- **Architecture handbook:** Start at [`docs/ai/handbook/README.md`](docs/ai/handbook/README.md) (overview, architecture, clustering, AI tools, RAG, sync, UI, testing).
-- **Run Desktop:** `./gradlew :desktopApp:run`
-- **Build Android:** `./gradlew :androidApp:assembleDebug`
-- **Run shared JVM tests:** `./gradlew :shared:jvmTest`
-- **iOS:** Open `iosApp/iosApp.xcodeproj` in Xcode.
-- **Older planning docs:** `docs/ai/tangle-prd.md.md`, `docs/ai/implementation-plan.md`, `docs/ai/design-system.md`.
+### Architecture & Contributing
+- **Architecture Handbook:** Read [`docs/handbook`](docs/handbook/README.md) (and the plain-English [`09-glossary.md`](docs/handbook/09-glossary.md)) for Clean Architecture layers, MVI state management, clustering cascade, AI tool contracts, hybrid RAG, LAN sync, and NavigationCore.
+- **Testing:** Business logic lives in `shared/src/commonMain` behind interfaces and is tested in `shared/src/commonTest` using hand-written in-memory fakes (no emulator required). Always run `./gradlew :shared:jvmTest` before committing.
