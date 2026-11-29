@@ -10,6 +10,8 @@ import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.composeUpdatedExtractedText
+import com.bhaskar.tangle.domain.model.extractEditableTitleAndDescription
 import com.bhaskar.tangle.domain.platform.ItemProcessingScheduler
 import com.bhaskar.tangle.domain.repository.ItemRepository
 import com.bhaskar.tangle.domain.repository.SpaceRepository
@@ -71,13 +73,19 @@ class InboxViewModel(
             InboxIntent.DismissPreview -> _state.update { it.copy(previewTargetId = null) }
             is InboxIntent.OpenCaptionDialog -> _state.update { current ->
                 val target = current.items.firstOrNull { it.id == intent.id }
+                val (title, description) = target?.extractEditableTitleAndDescription() ?: ("" to "")
                 current.copy(
                     captionTargetId = intent.id,
-                    captionDraft = target?.extractedText.orEmpty()
+                    editTitleDraft = title,
+                    editDescriptionDraft = description
                 )
             }
-            is InboxIntent.UpdateCaptionDraft -> _state.update { it.copy(captionDraft = intent.draft) }
-            InboxIntent.DismissCaptionDialog -> _state.update { it.copy(captionTargetId = null, captionDraft = "") }
+            is InboxIntent.UpdateEditTitleDraft -> _state.update { it.copy(editTitleDraft = intent.title) }
+            is InboxIntent.UpdateEditDescriptionDraft -> _state.update { it.copy(editDescriptionDraft = intent.description) }
+            is InboxIntent.SaveItemEdit -> saveItemEdit(intent.id, intent.title, intent.description)
+            InboxIntent.DismissCaptionDialog -> _state.update {
+                it.copy(captionTargetId = null, editTitleDraft = "", editDescriptionDraft = "")
+            }
             is InboxIntent.OpenMoveDialog -> _state.update {
                 it.copy(moveTargetId = intent.id, moveNewSpaceName = "")
             }
@@ -245,6 +253,14 @@ class InboxViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             processItemUseCase.captionAndCluster(id, caption)
         }
+    }
+
+    private fun saveItemEdit(id: ItemId, title: String, description: String) {
+        val target = _state.value.items.firstOrNull { it.id == id }
+        val composed = target?.composeUpdatedExtractedText(title, description)
+            ?: listOf(title.trim(), description.trim()).filter { it.isNotBlank() }.joinToString("\n")
+        if (composed.isBlank()) return
+        captionItem(id, composed)
     }
 
     private fun moveItem(id: ItemId, targetSpaceId: SpaceId?) {

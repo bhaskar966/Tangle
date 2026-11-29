@@ -205,7 +205,8 @@ val appModule = module {
             spaceRepo = get(),
             itemRepo = get(),
             overrideClusterUseCase = get(),
-            suggestSpaceActionsTool = get(named("SuggestSpaceActionsTool"))
+            suggestSpaceActionsTool = get(named("SuggestSpaceActionsTool")),
+            processItemUseCase = get()
         )
     }
 }

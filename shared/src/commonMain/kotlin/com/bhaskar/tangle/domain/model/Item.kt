@@ -562,4 +562,91 @@ private fun decodePersistedShortcutSignal(encoded: String): SpaceAction? {
     )
 }
 
+/**
+ * Extracts editable (title, description) drafts for the item edit dialog without leaking
+ * internal web/thumbnail metadata lines into the user-editable fields.
+ */
+fun Item.extractEditableTitleAndDescription(): Pair<String, String> {
+    structuredWebContent?.let { web ->
+        return web.title to web.summary
+    }
+
+    val lines = extractedText
+        ?.lineSequence()
+        ?.map { it.trim() }
+        ?.filter {
+            it.isNotBlank() &&
+                !it.startsWith("Source URL:", ignoreCase = true) &&
+                !it.startsWith("Thumbnail Path:", ignoreCase = true) &&
+                !it.startsWith("Thumbnail URL:", ignoreCase = true)
+        }
+        ?.toList()
+        .orEmpty()
+
+    if (lines.isEmpty()) return "" to ""
+
+    if (lines.size >= 2) {
+        val title = lines.first().trimStart('#', '*', '-', '•').trim()
+        val description = lines.drop(1).joinToString("\n").trim()
+        return title to description
+    }
+
+    val single = lines.first().trimStart('#', '*', '-', '•').trim()
+    if (single.length <= 76) return single to ""
+
+    val colonIdx = single.indexOf(':')
+    if (colonIdx in 8..58) {
+        return single.substring(0, colonIdx).trim() to single.substring(colonIdx + 1).trim()
+    }
+
+    val sentenceEndIdx = single.indexOf(". ")
+    if (sentenceEndIdx in 8..72) {
+        return single.substring(0, sentenceEndIdx).trim() to single.substring(sentenceEndIdx + 2).trim()
+    }
+
+    return "" to single
+}
+
+/**
+ * Composes updated extractedText from separate Title and Description fields while preserving
+ * structured web metadata (`Source URL`, thumbnails, site name) when editing enriched web items.
+ */
+fun Item.composeUpdatedExtractedText(title: String, description: String): String {
+    val cleanTitle = title.trim().replace(Regex("""\s*\n\s*"""), " ")
+    val cleanDescription = description.trim()
+
+    structuredWebContent?.let { web ->
+        val effectiveTitle = cleanTitle.ifBlank { web.title }
+        val normalizedSummary = cleanDescription.replace(Regex("""\s*\n\s*"""), " ").trim()
+        return buildString {
+            append(effectiveTitle)
+            append("\n")
+            append("[${web.siteName.ifBlank { web.domain }}] $effectiveTitle")
+            if (!web.userNote.isNullOrBlank()) {
+                append("\nNote: ${web.userNote}")
+            }
+            if (normalizedSummary.isNotBlank()) {
+                append("\nSummary: $normalizedSummary")
+            }
+            if (!web.thumbnailPath.isNullOrBlank()) {
+                append("\nThumbnail Path: ${web.thumbnailPath}")
+            }
+            if (!web.thumbnailUrl.isNullOrBlank()) {
+                append("\nThumbnail URL: ${web.thumbnailUrl}")
+            }
+            if (web.originalContent.isNotBlank() && web.originalContent != web.sourceUrl) {
+                append("\n${web.originalContent}")
+            }
+            append("\nSource URL: ${web.sourceUrl}")
+        }.trim()
+    }
+
+    return when {
+        cleanTitle.isNotBlank() && cleanDescription.isNotBlank() -> "$cleanTitle\n$cleanDescription"
+        cleanTitle.isNotBlank() -> cleanTitle
+        cleanDescription.isNotBlank() -> cleanDescription
+        else -> ""
+    }
+}
+
 

@@ -55,6 +55,7 @@ import com.bhaskar.tangle.presentation.components.CircleIconButton
 import com.bhaskar.tangle.presentation.components.Composer
 import com.bhaskar.tangle.presentation.components.DotField
 import com.bhaskar.tangle.presentation.components.DotPulse
+import com.bhaskar.tangle.presentation.components.EditItemDialog
 import com.bhaskar.tangle.presentation.components.FilterPill
 import com.bhaskar.tangle.presentation.components.FragmentCard
 import com.bhaskar.tangle.presentation.components.SortingStrip
@@ -406,35 +407,22 @@ fun InboxScreen(
     }
 
     captionTarget?.let { item ->
-        AlertDialog(
-            onDismissRequest = { onIntent(InboxIntent.DismissCaptionDialog) },
-            containerColor = TangleTheme.colors.surface,
-            shape = TangleTheme.shapes.card,
-            title = { Text(stringResource(Res.string.inbox_manual_caption_title), style = TangleTheme.typography.headline, color = TangleTheme.colors.ink) },
-            text = {
-                OutlinedTextField(
-                    value = state.captionDraft,
-                    onValueChange = { onIntent(InboxIntent.UpdateCaptionDraft(it)) },
-                    placeholder = { Text(stringResource(Res.string.inbox_manual_caption_placeholder)) },
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
-                    shape = RoundedCornerShape(TangleTheme.dimens.radius.md)
+        EditItemDialog(
+            title = state.editTitleDraft,
+            description = state.editDescriptionDraft,
+            onTitleChange = { onIntent(InboxIntent.UpdateEditTitleDraft(it)) },
+            onDescriptionChange = { onIntent(InboxIntent.UpdateEditDescriptionDraft(it)) },
+            onConfirm = {
+                onIntent(
+                    InboxIntent.SaveItemEdit(
+                        id = item.id,
+                        title = state.editTitleDraft,
+                        description = state.editDescriptionDraft
+                    )
                 )
+                onIntent(InboxIntent.DismissCaptionDialog)
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onIntent(InboxIntent.CaptionItem(item.id, state.captionDraft))
-                        onIntent(InboxIntent.DismissCaptionDialog)
-                    },
-                    enabled = state.captionDraft.isNotBlank(),
-                    shape = CircleShape
-                ) { Text(stringResource(Res.string.inbox_save_and_sort), style = TangleTheme.typography.label) }
-            },
-            dismissButton = {
-                TextButton(onClick = { onIntent(InboxIntent.DismissCaptionDialog) }) {
-                    Text(stringResource(Res.string.btn_cancel), style = TangleTheme.typography.label, color = TangleTheme.colors.ink2)
-                }
-            }
+            onDismiss = { onIntent(InboxIntent.DismissCaptionDialog) }
         )
     }
 

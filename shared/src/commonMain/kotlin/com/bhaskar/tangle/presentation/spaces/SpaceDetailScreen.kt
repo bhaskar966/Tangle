@@ -54,6 +54,7 @@ import com.bhaskar.tangle.domain.tools.SpaceActionType
 import com.bhaskar.tangle.presentation.components.CircleIconButton
 import com.bhaskar.tangle.presentation.components.DotField
 import com.bhaskar.tangle.presentation.components.DotPulse
+import com.bhaskar.tangle.presentation.components.EditItemDialog
 import com.bhaskar.tangle.presentation.components.FragmentCard
 import com.bhaskar.tangle.presentation.components.ShortcutTicket
 import com.bhaskar.tangle.presentation.components.TangleIcons
@@ -96,6 +97,9 @@ fun SpaceDetailScreen(
     }
     val deleteConfirmItem = remember(state.deleteConfirmItemId, state.items) {
         state.deleteConfirmItemId?.let { id -> state.items.firstOrNull { it.id == id } }
+    }
+    val editTarget = remember(state.editTargetId, state.items) {
+        state.editTargetId?.let { id -> state.items.firstOrNull { it.id == id } }
     }
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
@@ -338,6 +342,7 @@ fun SpaceDetailScreen(
                                         onClick = { onIntent(SpaceDetailIntent.OpenPreview(item.id)) },
                                         onLongClick = { onItemLongPress(item.id) },
                                         onWhyClick = { onItemLongPress(item.id) },
+                                        onEditCaption = { onIntent(SpaceDetailIntent.OpenEditDialog(item.id)) },
                                         onMoveToSpace = { onIntent(SpaceDetailIntent.OpenMoveDialog(item.id)) },
                                         onUncluster = { onItemUncluster(item.id) },
                                         onDelete = { onIntent(SpaceDetailIntent.RequestDeleteConfirm(item.id)) }
@@ -377,6 +382,26 @@ fun SpaceDetailScreen(
                 onIntent(SpaceDetailIntent.CreateSpaceAndMove(item.id, newSpaceName))
                 onIntent(SpaceDetailIntent.DismissMoveDialog)
             }
+        )
+    }
+
+    editTarget?.let { item ->
+        EditItemDialog(
+            title = state.editTitleDraft,
+            description = state.editDescriptionDraft,
+            onTitleChange = { onIntent(SpaceDetailIntent.UpdateEditTitleDraft(it)) },
+            onDescriptionChange = { onIntent(SpaceDetailIntent.UpdateEditDescriptionDraft(it)) },
+            onConfirm = {
+                onIntent(
+                    SpaceDetailIntent.SaveItemEdit(
+                        itemId = item.id,
+                        title = state.editTitleDraft,
+                        description = state.editDescriptionDraft
+                    )
+                )
+                onIntent(SpaceDetailIntent.DismissEditDialog)
+            },
+            onDismiss = { onIntent(SpaceDetailIntent.DismissEditDialog) }
         )
     }
 

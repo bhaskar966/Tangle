@@ -22,7 +22,8 @@ data class InboxState(
     val showOverflowMenu: Boolean = false,
     val previewTargetId: ItemId? = null,
     val captionTargetId: ItemId? = null,
-    val captionDraft: String = "",
+    val editTitleDraft: String = "",
+    val editDescriptionDraft: String = "",
     val moveTargetId: ItemId? = null,
     val moveNewSpaceName: String = "",
     val deleteConfirmItemId: ItemId? = null

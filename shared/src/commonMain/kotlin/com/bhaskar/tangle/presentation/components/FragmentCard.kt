@@ -338,7 +338,7 @@ fun FragmentCard(
                 )
                 if (onEditCaption != null) {
                     DropdownMenuItem(
-                        text = { Text("Edit note", style = TangleTheme.typography.bodySmall, color = TangleTheme.colors.ink) },
+                        text = { Text("Edit item", style = TangleTheme.typography.bodySmall, color = TangleTheme.colors.ink) },
                         onClick = {
                             showContextMenu = false
                             onEditCaption()

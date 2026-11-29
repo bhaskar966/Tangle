@@ -20,4 +20,9 @@ sealed interface SpaceDetailIntent {
     data object DismissMoveDialog : SpaceDetailIntent
     data class RequestDeleteConfirm(val itemId: ItemId) : SpaceDetailIntent
     data object DismissDeleteConfirm : SpaceDetailIntent
+    data class OpenEditDialog(val itemId: ItemId) : SpaceDetailIntent
+    data class UpdateEditTitleDraft(val title: String) : SpaceDetailIntent
+    data class UpdateEditDescriptionDraft(val description: String) : SpaceDetailIntent
+    data class SaveItemEdit(val itemId: ItemId, val title: String, val description: String) : SpaceDetailIntent
+    data object DismissEditDialog : SpaceDetailIntent
 }

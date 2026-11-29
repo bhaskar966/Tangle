@@ -25,7 +25,9 @@ sealed interface InboxIntent {
     data class OpenPreview(val id: ItemId) : InboxIntent
     data object DismissPreview : InboxIntent
     data class OpenCaptionDialog(val id: ItemId) : InboxIntent
-    data class UpdateCaptionDraft(val draft: String) : InboxIntent
+    data class UpdateEditTitleDraft(val title: String) : InboxIntent
+    data class UpdateEditDescriptionDraft(val description: String) : InboxIntent
+    data class SaveItemEdit(val id: ItemId, val title: String, val description: String) : InboxIntent
     data object DismissCaptionDialog : InboxIntent
     data class OpenMoveDialog(val id: ItemId) : InboxIntent
     data class UpdateMoveNewSpaceName(val name: String) : InboxIntent

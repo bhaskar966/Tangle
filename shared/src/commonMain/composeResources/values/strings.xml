@@ -68,6 +68,11 @@
     <string name="action_preview">Preview</string>
     <string name="inbox_manual_caption_title">Manual Caption / Edit Text</string>
     <string name="inbox_manual_caption_placeholder">Enter caption or extracted text for this item...</string>
+    <string name="item_edit_title">Edit item</string>
+    <string name="item_edit_title_label">Title</string>
+    <string name="item_edit_title_placeholder">Add a short title…</string>
+    <string name="item_edit_description_label">Description</string>
+    <string name="item_edit_description_placeholder">Add notes, details, or context…</string>
     <string name="inbox_save_and_sort">Save &amp; Sort</string>
     <string name="inbox_move_or_split_title">Move or Split Item</string>
     <string name="inbox_select_existing_space">Select an existing Space:</string>

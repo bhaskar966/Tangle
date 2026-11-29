@@ -16,5 +16,8 @@ data class SpaceDetailState(
     val previewTargetId: ItemId? = null,
     val moveTargetId: ItemId? = null,
     val moveNewSpaceName: String = "",
-    val deleteConfirmItemId: ItemId? = null
+    val deleteConfirmItemId: ItemId? = null,
+    val editTargetId: ItemId? = null,
+    val editTitleDraft: String = "",
+    val editDescriptionDraft: String = ""
 )

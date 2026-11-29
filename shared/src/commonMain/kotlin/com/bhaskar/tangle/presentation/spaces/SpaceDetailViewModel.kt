@@ -6,7 +6,9 @@ import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.model.composeUpdatedExtractedText
 import com.bhaskar.tangle.domain.model.contentFingerprint
+import com.bhaskar.tangle.domain.model.extractEditableTitleAndDescription
 import com.bhaskar.tangle.domain.model.hasScannedShortcutsForCurrentContent
 import com.bhaskar.tangle.domain.model.persistedShortcuts
 import com.bhaskar.tangle.domain.model.withPersistedShortcuts
@@ -18,6 +20,7 @@ import com.bhaskar.tangle.domain.tools.SpaceActionType
 import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsInput
 import com.bhaskar.tangle.domain.tools.SuggestSpaceActionsOutput
 import com.bhaskar.tangle.domain.usecase.OverrideClusterUseCase
+import com.bhaskar.tangle.domain.usecase.ProcessItemUseCase
 import com.bhaskar.tangle.domain.util.getCurrentInstant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -38,7 +41,8 @@ class SpaceDetailViewModel(
     private val spaceRepo: SpaceRepository,
     private val itemRepo: ItemRepository,
     private val overrideClusterUseCase: OverrideClusterUseCase,
-    private val suggestSpaceActionsTool: AgentTool<SuggestSpaceActionsInput, SuggestSpaceActionsOutput>? = null
+    private val suggestSpaceActionsTool: AgentTool<SuggestSpaceActionsInput, SuggestSpaceActionsOutput>? = null,
+    private val processItemUseCase: ProcessItemUseCase? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SpaceDetailState())
@@ -104,6 +108,25 @@ class SpaceDetailViewModel(
             }
             SpaceDetailIntent.DismissDeleteConfirm -> _state.update {
                 it.copy(deleteConfirmItemId = null)
+            }
+            is SpaceDetailIntent.OpenEditDialog -> _state.update { current ->
+                val target = current.items.firstOrNull { it.id == intent.itemId }
+                val (title, description) = target?.extractEditableTitleAndDescription() ?: ("" to "")
+                current.copy(
+                    editTargetId = intent.itemId,
+                    editTitleDraft = title,
+                    editDescriptionDraft = description
+                )
+            }
+            is SpaceDetailIntent.UpdateEditTitleDraft -> _state.update {
+                it.copy(editTitleDraft = intent.title)
+            }
+            is SpaceDetailIntent.UpdateEditDescriptionDraft -> _state.update {
+                it.copy(editDescriptionDraft = intent.description)
+            }
+            is SpaceDetailIntent.SaveItemEdit -> saveItemEdit(intent.itemId, intent.title, intent.description)
+            SpaceDetailIntent.DismissEditDialog -> _state.update {
+                it.copy(editTargetId = null, editTitleDraft = "", editDescriptionDraft = "")
             }
         }
     }
@@ -253,6 +276,16 @@ class SpaceDetailViewModel(
                 val count = itemRepo.getBySpaceId(spaceId).size
                 spaceRepo.update(sp.copy(itemCount = count))
             }
+        }
+    }
+
+    private fun saveItemEdit(itemId: ItemId, title: String, description: String) {
+        val target = _state.value.items.firstOrNull { it.id == itemId }
+        val composed = target?.composeUpdatedExtractedText(title, description)
+            ?: listOf(title.trim(), description.trim()).filter { it.isNotBlank() }.joinToString("\n")
+        if (composed.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            processItemUseCase?.captionAndCluster(itemId, composed)
         }
     }
 }
