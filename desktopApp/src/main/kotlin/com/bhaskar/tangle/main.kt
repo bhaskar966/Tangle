@@ -1,7 +1,10 @@
 package com.bhaskar.tangle
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.bhaskar.tangle.data.platform.DesktopFileIngestion
@@ -14,6 +17,7 @@ import org.koin.core.context.startKoin
 import org.koin.java.KoinJavaComponent.getKoin
 import java.awt.Component
 import java.awt.Container
+import java.awt.Taskbar
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -21,7 +25,9 @@ import java.awt.dnd.DropTargetDragEvent
 import java.awt.dnd.DropTargetDropEvent
 import java.awt.event.ContainerAdapter
 import java.awt.event.ContainerEvent
+import java.awt.image.BufferedImage
 import java.io.File
+import javax.imageio.ImageIO
 
 fun main() = application {
     FileKit.init(appId = "Tangle")
@@ -29,11 +35,24 @@ fun main() = application {
         modules(appModule, platformModule())
     }
 
+    val awtIcon = remember { loadAppIcon() }
+    LaunchedEffect(awtIcon) {
+        if (awtIcon != null) {
+            runCatching {
+                if (Taskbar.isTaskbarSupported() && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                    Taskbar.getTaskbar().iconImage = awtIcon
+                }
+            }
+        }
+    }
+
+    val windowIcon = remember(awtIcon) { awtIcon?.let { BitmapPainter(it.toComposeImageBitmap()) } }
     val ingestion = getKoin().get<DesktopFileIngestion>()
 
     Window(
         onCloseRequest = ::exitApplication,
         title = "Tangle",
+        icon = windowIcon,
     ) {
         val coroutineScope = rememberCoroutineScope()
 
@@ -71,3 +90,9 @@ private fun installDropTarget(component: Component, onFileDropped: (File) -> Uni
         component.components.forEach { installDropTarget(it, onFileDropped) }
     }
 }
+
+private fun loadAppIcon(): BufferedImage? = runCatching {
+    Thread.currentThread().contextClassLoader
+        ?.getResourceAsStream("icons/tangle.png")
+        ?.use { ImageIO.read(it) }
+}.getOrNull()

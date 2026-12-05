@@ -25,6 +25,17 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.bhaskar.tangle"
             packageVersion = "1.0.0"
+
+            macOS {
+                bundleID = "com.bhaskar.tangle"
+                iconFile.set(project.file("src/main/resources/icons/tangle.icns"))
+            }
+            windows {
+                iconFile.set(project.file("src/main/resources/icons/tangle.ico"))
+            }
+            linux {
+                iconFile.set(project.file("src/main/resources/icons/tangle.png"))
+            }
         }
     }
 }
