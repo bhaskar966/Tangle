@@ -128,7 +128,7 @@
 
     <!-- Search Screen -->
     <string name="search_placeholder">Semantic &amp; lexical search...</string>
-    <string name="search_input_placeholder">Search or ask about anything…</string>
+    <string name="search_input_placeholder">Search items and spaces…</string>
     <string name="search_empty_title">Search your knowledge base</string>
     <string name="search_empty_desc">Find any note, receipt, ticket, or fragment across all Spaces.</string>
     <string name="search_no_results_title">No matches found</string>

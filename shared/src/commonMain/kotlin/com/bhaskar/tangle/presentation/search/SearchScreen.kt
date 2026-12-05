@@ -59,6 +59,7 @@ import com.bhaskar.tangle.presentation.components.FilterPill
 import com.bhaskar.tangle.presentation.components.ItemContentThumbnail
 import com.bhaskar.tangle.presentation.components.ShortcutTicket
 import com.bhaskar.tangle.presentation.components.TangleIcons
+import com.bhaskar.tangle.presentation.preview.MediaPreviewDialog
 import com.bhaskar.tangle.presentation.theme.SpacePigment
 import com.bhaskar.tangle.presentation.theme.TangleTheme
 import com.bhaskar.tangle.presentation.theme.dimens
@@ -124,7 +125,11 @@ fun SearchScreen(
     val spaces = state.spaces
     val spacesById = state.spacesById
     val filteredResults = state.filteredResults
+    val filteredSpaces = state.filteredSpaces
     val priorityItems = state.priorityItems
+    val previewTarget = remember(state.previewTargetId, items) {
+        state.previewTargetId?.let { id -> items.firstOrNull { it.id == id } }
+    }
     val gutter = TangleTheme.dimens.spacing.screenGutter
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isDark = TangleTheme.colors.isDark
@@ -554,7 +559,7 @@ fun SearchScreen(
                                                     .clickable(
                                                         interactionSource = cardInteraction,
                                                         indication = null,
-                                                        onClick = { onItemClick(item) }
+                                                        onClick = { onIntent(SearchIntent.OpenPreview(item.id)) }
                                                     )
                                                     .padding(14.dp),
                                                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -652,7 +657,7 @@ fun SearchScreen(
                         }
                     }
                 }
-            } else if (filteredResults.isEmpty()) {
+            } else if (filteredResults.isEmpty() && filteredSpaces.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -713,111 +718,195 @@ fun SearchScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item {
-                        Text(
-                            text = "Results · ${filteredResults.size}",
-                            style = TangleTheme.typography.title,
-                            color = TangleTheme.colors.ink,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
+                    if (filteredResults.isNotEmpty()) {
+                        item(key = "header:items") {
+                            Text(
+                                text = "Items · ${filteredResults.size}",
+                                style = TangleTheme.typography.title,
+                                color = TangleTheme.colors.ink,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
+
+                        items(
+                            items = filteredResults,
+                            key = { "item:${it.item.id.value}" },
+                            contentType = { it.item.contentType }
+                        ) { matchResult ->
+                            val item = matchResult.item
+                            val space = item.spaceId?.let { spacesById[it] }
+                            val pigment = space?.let { SpacePigment.forSpace(it) }
+                            val rowInteraction = remember { MutableInteractionSource() }
+                            val rowShape = RoundedCornerShape(18.dp)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tanglePressScale(rowInteraction, pressedScale = 0.98f)
+                                    .clip(rowShape)
+                                    .background(TangleTheme.colors.surface)
+                                    .border(0.5.dp, TangleTheme.colors.hairline, rowShape)
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = null,
+                                        onClick = { onIntent(SearchIntent.OpenPreview(item.id)) }
+                                    )
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ItemContentThumbnail(
+                                    item = item,
+                                    height = 68.dp,
+                                    cornerRadius = 10.dp,
+                                    showOverlayBadges = false,
+                                    modifier = Modifier.width(84.dp)
+                                )
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = item.displayTitle,
+                                            style = TangleTheme.typography.title,
+                                            color = TangleTheme.colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        Spacer(modifier = Modifier.size(8.dp))
+
+                                        if (space != null && pigment != null) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { onSpaceClick(space.id) }
+                                                    .background(pigment.tint(isDark))
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(pigment.fill)
+                                                )
+                                                Text(
+                                                    text = space.name,
+                                                    style = TangleTheme.typography.caption,
+                                                    color = pigment.fg(isDark),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "Unsorted",
+                                                style = TangleTheme.typography.caption,
+                                                color = TangleTheme.colors.ink3
+                                            )
+                                        }
+                                    }
+
+                                    val descriptionText = matchResult.formatSnippet(query)
+
+                                    Text(
+                                        text = descriptionText,
+                                        style = TangleTheme.typography.bodySmall,
+                                        color = TangleTheme.colors.ink2,
+                                        maxLines = 2,
+                                        minLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    items(
-                        items = filteredResults,
-                        key = { it.item.id.value },
-                        contentType = { it.item.contentType }
-                    ) { matchResult ->
-                        val item = matchResult.item
-                        val space = item.spaceId?.let { spacesById[it] }
-                        val pigment = space?.let { SpacePigment.forSpace(it) }
-                        val rowInteraction = remember { MutableInteractionSource() }
-                        val rowShape = RoundedCornerShape(18.dp)
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .tanglePressScale(rowInteraction, pressedScale = 0.98f)
-                                .clip(rowShape)
-                                .background(TangleTheme.colors.surface)
-                                .border(0.5.dp, TangleTheme.colors.hairline, rowShape)
-                                .clickable(
-                                    interactionSource = rowInteraction,
-                                    indication = null,
-                                    onClick = { onItemClick(item) }
+                    if (filteredSpaces.isNotEmpty()) {
+                        item(key = "header:spaces") {
+                            Text(
+                                text = "Spaces · ${filteredSpaces.size}",
+                                style = TangleTheme.typography.title,
+                                color = TangleTheme.colors.ink,
+                                modifier = Modifier.padding(
+                                    top = if (filteredResults.isNotEmpty()) 10.dp else 0.dp,
+                                    bottom = 2.dp
                                 )
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ItemContentThumbnail(
-                                item = item,
-                                height = 68.dp,
-                                cornerRadius = 10.dp,
-                                showOverlayBadges = false,
-                                modifier = Modifier.width(84.dp)
                             )
+                        }
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                        items(
+                            items = filteredSpaces,
+                            key = { "space:${it.space.id.value}" }
+                        ) { spaceMatch ->
+                            val space = spaceMatch.space
+                            val pigment = SpacePigment.forSpace(space)
+                            val rowInteraction = remember { MutableInteractionSource() }
+                            val rowShape = RoundedCornerShape(18.dp)
+                            val countLabel = if (space.itemCount == 1) "1 item" else "${space.itemCount} items"
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tanglePressScale(rowInteraction, pressedScale = 0.98f)
+                                    .clip(rowShape)
+                                    .background(TangleTheme.colors.surface)
+                                    .border(0.5.dp, TangleTheme.colors.hairline, rowShape)
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = null,
+                                        onClick = { onSpaceClick(space.id) }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(pigment.tint(isDark)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(pigment.fill)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        text = item.displayTitle,
+                                        text = space.name,
                                         style = TangleTheme.typography.title,
                                         color = TangleTheme.colors.ink,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                        overflow = TextOverflow.Ellipsis
                                     )
-
-                                    Spacer(modifier = Modifier.size(8.dp))
-
-                                    if (space != null && pigment != null) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { onSpaceClick(space.id) }
-                                                .background(pigment.tint(isDark))
-                                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(pigment.fill)
-                                            )
-                                            Text(
-                                                text = space.name,
-                                                style = TangleTheme.typography.caption,
-                                                color = pigment.fg(isDark),
-                                                maxLines = 1
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "Unsorted",
-                                            style = TangleTheme.typography.caption,
-                                            color = TangleTheme.colors.ink3
-                                        )
-                                    }
+                                    Text(
+                                        text = countLabel,
+                                        style = TangleTheme.typography.caption,
+                                        color = TangleTheme.colors.ink2
+                                    )
                                 }
 
-                                val descriptionText = matchResult.formatSnippet(query)
-
-                                Text(
-                                    text = descriptionText,
-                                    style = TangleTheme.typography.bodySmall,
-                                    color = TangleTheme.colors.ink2,
-                                    maxLines = 2,
-                                    minLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                Icon(
+                                    imageVector = TangleIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = TangleTheme.colors.ink3,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -825,6 +914,13 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    previewTarget?.let { item ->
+        MediaPreviewDialog(
+            item = item,
+            onDismiss = { onIntent(SearchIntent.DismissPreview) }
+        )
     }
 }
 

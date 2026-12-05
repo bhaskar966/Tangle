@@ -14,6 +14,7 @@ import com.bhaskar.tangle.domain.search.FullDatabaseSearchMatcher
 import com.bhaskar.tangle.domain.search.PriorityItem
 import com.bhaskar.tangle.domain.search.PrioritySpotlightRanker
 import com.bhaskar.tangle.domain.search.SearchMatchResult
+import com.bhaskar.tangle.domain.search.SpaceSearchMatchResult
 import com.bhaskar.tangle.domain.tools.SpaceAction
 import com.bhaskar.tangle.domain.tools.SpaceActionType
 import com.bhaskar.tangle.domain.usecase.CaptureItemUseCase
@@ -76,17 +77,22 @@ class SearchViewModel(
             }
             SearchIntent.LoadSampleData -> loadSampleData()
             is SearchIntent.ExecuteShortcutAction -> executeShortcutAction(intent.action)
+            is SearchIntent.OpenPreview -> _state.update { it.copy(previewTargetId = intent.itemId) }
+            SearchIntent.DismissPreview -> _state.update { it.copy(previewTargetId = null) }
         }
     }
 
     private fun observeRepositoryData() {
         viewModelScope.launch {
             combine(itemRepo.observeAll(), spaceRepo.observeAll()) { items, spaces ->
-                val spacesMap = spaces.associateBy { it.id }
+                val counts = items.groupingBy { it.spaceId }.eachCount()
+                val syncedSpaces = spaces.map { it.copy(itemCount = counts[it.id] ?: 0) }
+                val spacesMap = syncedSpaces.associateBy { it.id }
                 val priority = PrioritySpotlightRanker.rank(items, spacesMap)
                 val current = _state.value
                 val filtered = computeFilteredResults(items, spacesMap, current.query, current.selectedTypeFilter)
-                SearchSnapshot(items, spaces, spacesMap, priority, filtered)
+                val filteredSpaces = computeFilteredSpaces(syncedSpaces, current.query, current.selectedTypeFilter)
+                SearchSnapshot(items, syncedSpaces, spacesMap, priority, filtered, filteredSpaces)
             }
                 .flowOn(Dispatchers.Default)
                 .collect { snapshot ->
@@ -97,6 +103,7 @@ class SearchViewModel(
                             spacesById = snapshot.spacesById,
                             priorityItems = snapshot.priorityItems,
                             filteredResults = snapshot.filteredResults,
+                            filteredSpaces = snapshot.filteredSpaces,
                             isLoading = false
                         )
                     }
@@ -124,7 +131,12 @@ class SearchViewModel(
                 query = current.query,
                 selectedTypeFilter = current.selectedTypeFilter
             )
-            _state.update { it.copy(filteredResults = results) }
+            val spaceResults = computeFilteredSpaces(
+                spaces = current.spaces,
+                query = current.query,
+                selectedTypeFilter = current.selectedTypeFilter
+            )
+            _state.update { it.copy(filteredResults = results, filteredSpaces = spaceResults) }
         }
     }
 
@@ -177,7 +189,8 @@ class SearchViewModel(
         val spaces: List<Space>,
         val spacesById: Map<SpaceId, Space>,
         val priorityItems: List<PriorityItem>,
-        val filteredResults: List<SearchMatchResult>
+        val filteredResults: List<SearchMatchResult>,
+        val filteredSpaces: List<SpaceSearchMatchResult>
     )
 
     companion object {
@@ -214,6 +227,22 @@ class SearchViewModel(
                     FullDatabaseSearchMatcher.match(item, space, q)
                 }
             }.sortedByDescending { it.score }
+        }
+
+        internal fun computeFilteredSpaces(
+            spaces: List<Space>,
+            query: String,
+            selectedTypeFilter: SearchTypeFilter
+        ): List<SpaceSearchMatchResult> {
+            val q = query.trim()
+            if (q.isBlank() || selectedTypeFilter != SearchTypeFilter.ALL) return emptyList()
+            return spaces.mapNotNull { space ->
+                FullDatabaseSearchMatcher.matchSpace(space, q)
+            }.sortedWith(
+                compareByDescending<SpaceSearchMatchResult> { it.score }
+                    .thenByDescending { it.space.itemCount }
+                    .thenBy { it.space.name.lowercase() }
+            )
         }
     }
 }

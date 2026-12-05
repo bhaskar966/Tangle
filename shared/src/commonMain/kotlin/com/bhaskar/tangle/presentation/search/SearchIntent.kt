@@ -1,5 +1,6 @@
 package com.bhaskar.tangle.presentation.search
 
+import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.tools.SpaceAction
 
 sealed interface SearchIntent {
@@ -13,4 +14,6 @@ sealed interface SearchIntent {
     data object SearchQuickDraftText : SearchIntent
     data object LoadSampleData : SearchIntent
     data class ExecuteShortcutAction(val action: SpaceAction) : SearchIntent
+    data class OpenPreview(val itemId: ItemId) : SearchIntent
+    data object DismissPreview : SearchIntent
 }
