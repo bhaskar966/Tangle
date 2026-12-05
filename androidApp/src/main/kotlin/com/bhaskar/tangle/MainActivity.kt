@@ -21,8 +21,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         FileKit.init(this)
 
-        if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) {
-            shareIntentHandler.handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleShareIntentIfNeeded(intent)
         }
 
         setContent {
@@ -32,8 +32,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            shareIntentHandler.handleIntent(intent)
+        handleShareIntentIfNeeded(intent)
+    }
+
+    private fun handleShareIntentIfNeeded(incomingIntent: Intent?) {
+        if (incomingIntent == null) return
+        if ((incomingIntent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+
+        val action = incomingIntent.action
+        if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) {
+            shareIntentHandler.handleIntent(incomingIntent)
+            setIntent(Intent(Intent.ACTION_MAIN))
         }
     }
 }
