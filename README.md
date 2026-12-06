@@ -22,6 +22,16 @@ flowchart LR
 
 ---
 
+## Screenshots & Demo
+
+> **Demo Video Walkthrough (3–5 min):** *Screencast coming soon* <!-- TODO: Add demo video URL -->
+
+| Inbox | Spaces & "Why" Explainability | Space Q&A Chat |
+|---|---|---|
+| ![Inbox](docs/screenshots/inbox.png) | ![Spaces and Why Explainability](docs/screenshots/spaces-why.png) | ![Space Q&A Chat](docs/screenshots/space-chat.png) |
+
+---
+
 ## Key Features
 
 | Feature | What it does | Example |
@@ -35,6 +45,16 @@ flowchart LR
 | **Smart Action chips** | One-tap shortcuts extracted from your Space items | Copy PNR, sum expenses, set reminder, open link |
 | **Works with zero downloads** | Built-in deterministic fallbacks mean every feature works even without downloaded AI weights | Load the 8-item sample dataset on first launch |
 | **Optional Wi-Fi Peer Mesh** *(WIP)* | Sync Spaces & Items across your own devices over local Wi-Fi *(currently hidden in UI while under development)* | Sync notes and Spaces between phone and desktop at home |
+
+---
+
+## Platform Capability Matrix
+
+| Capability | Android | iOS | Desktop (macOS / Windows / Linux) |
+|---|---|---|---|
+| **Document & OCR Extraction** | `PdfExtractor` (PDFBox-Android), `ImageOcrExtractor` (Google ML Kit), `AndroidDocxExtractor` (`ZipFile` + `DocumentPreviewParser`) | `IosPdfExtractor` (Apple PDFKit), `IosImageOcrExtractor` (Apple Vision), `IosZipReader` + `DocumentPreviewParser` | `JvmPdfExtractor` (Apache PDFBox), `DesktopImageOcrExtractor` (Apple Vision via Swift on macOS, Tesseract fallback), `DocxExtractor` |
+| **On-Device AI Runtime** | `AndroidInferenceClient` (`litertlm-android`, `Conversation` API, GPU/CPU toggle) | `IosInferenceClient` (`CLiteRTLM.xcframework` C-interop, GPU/CPU fallback) | `DesktopInferenceClient` (`litertlm-jvm`, `Conversation` API, GPU/CPU toggle) |
+| **Background Processing** | `WorkManagerScheduler` + `ItemProcessingWorker` (AndroidX WorkManager) | `IosItemProcessingScheduler` (in-process coroutines on `Dispatchers.Default`) | `DesktopItemProcessingScheduler` (in-process coroutines on `Dispatchers.IO`) |
 
 ---
 
@@ -57,7 +77,7 @@ flowchart LR
 ### Desktop (macOS / Windows / Linux)
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/bhaskar966/Tangle.git
 cd Tangle
 ./gradlew :desktopApp:run
 ```
@@ -97,6 +117,20 @@ Tangle runs quantized `.litertlm` models locally via **Google LiteRT-LM** (with 
 | **Reasoning** | **Gemma 4 E2B** | `gemma-4-E2B-it.litertlm` | Ambiguous Space matching, Space naming, Space Q&A chat, link summaries |
 | **Smart Actions** | **FunctionGemma 270M** | `mobile-actions_q8_ekv1024.litertlm` | Extracting one-tap shortcut chips (`COPY_VALUE`, `SUM_EXPENSES`, `REMINDER`, `OPEN_LINK`) |
 | **Embeddings** | **EmbeddingGemma 2 270M** | `embeddinggemma-2-text-270m.litertlm` | Semantic vector fingerprints for clustering and hybrid retrieval |
+
+### Measured Quality & Stability Highlights
+
+Benchmarked on our 120-item golden evaluation corpus (`main-120` → `h1-conversation`) across Android, Desktop (JVM), and iOS:
+
+| Metric | Before (`main-120`) | After (`h1-conversation`) | Impact |
+|---|---|---|---|
+| **Web Title & Summary** | `3.197` | `3.844` | **`+20.3%`** (`0` decode failures, `0` tag leaks) |
+| **Space Name Probe** | `4.013` | `4.171` | **`+0.158`** (`0.928` of cloud teacher) |
+| **Space Match** | `4.522` | `4.652` | **`+0.130`** (`0.930` of cloud teacher) |
+| **Grounded Chat** | `1.106` | `1.141` | **`+0.035`** (hallucination rate `15.3% → 5.9%`) |
+| **Clustering Pairwise F1** | `0.126` | `0.138` | **`+0.012`** |
+
+All targets now share the unified LiteRT-LM `Conversation` API with `EmbeddingTask` prefixes + **Okapi BM25 / RRF** hybrid retrieval, eliminating earlier native Android `SIGSEGV` (`liblitertlm_jni.so`) and Desktop `SIGABRT` (CESU-8 UTF-8 surrogate) crashes. Full diagnosis and fixes: [docs/architecture/on-device-ai-optimization.md](docs/architecture/on-device-ai-optimization.md).
 
 ---
 

@@ -27,4 +27,4 @@ Names are **classes/functions** (no line numbers) so docs survive refactors. Sou
 6. When docs and code disagree, **code wins**. Fix the doc.
 
 ## Older planning docs & architecture notes
-`../ai/tangle-prd.md.md`, `implementation-plan.md`, `codebase-audit.md`, `design-system.md`, `ai-quality-eval-loop-plan.md`, `docs/architecture/on-device-ai-optimization.md`, `docs/architecture/ios-litertlm-gradle-setup.md`.
+[tangle-prd.md](../ai/tangle-prd.md), [implementation-plan.md](../ai/implementation-plan.md), [codebase-audit.md](../ai/codebase-audit.md), [design-system.md](../ai/design-system.md), [ai-quality-eval-loop-plan.md](../ai/ai-quality-eval-loop-plan.md), [on-device-ai-optimization.md](../architecture/on-device-ai-optimization.md), [ios-litertlm-gradle-setup.md](../architecture/ios-litertlm-gradle-setup.md).

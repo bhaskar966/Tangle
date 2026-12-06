@@ -76,3 +76,5 @@ Stack (see `../../gradle/libs.versions.toml`): Kotlin, Compose Multiplatform, Ro
 - [ ] AI feature has a deterministic fallback
 - [ ] Decision recorded in `ClusterExplanation` if it affects grouping
 - [ ] Handbook doc updated (class names, not line numbers)
+
+Next: [Glossary →](09-glossary.md)
