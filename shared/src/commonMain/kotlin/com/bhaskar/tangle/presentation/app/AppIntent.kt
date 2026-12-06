@@ -26,15 +26,13 @@ sealed interface AppIntent {
 
     data object OpenPeerMeshSheet : AppIntent
     data object DismissPeerMeshSheet : AppIntent
-    data class TogglePeerServer(val enabled: Boolean) : AppIntent
-    data class ToggleHostAi(val enabled: Boolean) : AppIntent
+    data class TogglePeerSync(val enabled: Boolean) : AppIntent
+    data object DisconnectPeer : AppIntent
     data class UpdateRemoteIp(val ip: String) : AppIntent
     data object TogglePeerAdvanced : AppIntent
     data object ConnectPeer : AppIntent
     data object ScanPeers : AppIntent
     data class SelectDiscoveredPeer(val peer: PeerNodeInfo) : AppIntent
-    data class ToggleUseRemoteAi(val enabled: Boolean) : AppIntent
-    data class ToggleAutoSync(val enabled: Boolean) : AppIntent
     data object SyncNow : AppIntent
 
     data class IngestPickedFiles(val files: List<PlatformFile>) : AppIntent

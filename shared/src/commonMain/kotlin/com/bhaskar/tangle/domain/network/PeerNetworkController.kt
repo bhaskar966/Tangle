@@ -34,7 +34,8 @@ class PeerNetworkController(
         PeerNetworkState(
             localNode = initialLocalNode,
             serverRunning = serverBridge?.isRunning == true,
-            isHostingAiEnabled = serverBridge?.isHostingAiEnabled == true
+            isHostingAiEnabled = serverBridge?.isHostingAiEnabled == true,
+            autoSyncEnabled = serverBridge?.isRunning == true
         )
     )
     val state: StateFlow<PeerNetworkState> = _state.asStateFlow()
@@ -80,7 +81,8 @@ class PeerNetworkController(
             it.copy(
                 localNode = updatedLocal,
                 serverRunning = serverBridge?.isRunning == true,
-                isHostingAiEnabled = serverBridge?.isHostingAiEnabled == true
+                isHostingAiEnabled = serverBridge?.isHostingAiEnabled == true,
+                autoSyncEnabled = if (serverBridge != null) (it.autoSyncEnabled && serverBridge.isRunning) else it.autoSyncEnabled
             )
         }
     }
@@ -88,7 +90,12 @@ class PeerNetworkController(
     fun setServerRunning(enabled: Boolean) {
         val bridge = serverBridge
         if (bridge == null) {
-            _state.update { it.copy(serverRunning = enabled) }
+            _state.update {
+                it.copy(
+                    serverRunning = enabled,
+                    autoSyncEnabled = if (!enabled) false else it.autoSyncEnabled
+                )
+            }
             return
         }
         if (enabled) {
@@ -98,6 +105,7 @@ class PeerNetworkController(
             _state.update {
                 it.copy(
                     serverRunning = started,
+                    autoSyncEnabled = if (!started) false else it.autoSyncEnabled,
                     localNode = it.localNode.copy(port = boundPort),
                     error = if (!started) "Could not bind port $preferredPort" else null
                 )
@@ -109,10 +117,21 @@ class PeerNetworkController(
             _state.update {
                 it.copy(
                     serverRunning = false,
+                    autoSyncEnabled = false,
                     isHostingAiEnabled = false,
                     localNode = it.localNode.copy(isHostingAi = false)
                 )
             }
+        }
+    }
+
+    fun setPeerSyncEnabled(enabled: Boolean) {
+        setServerRunning(enabled)
+        _state.update {
+            it.copy(autoSyncEnabled = enabled && it.serverRunning)
+        }
+        if (enabled && _state.value.serverRunning && _state.value.connectedPeer != null) {
+            triggerAutoSyncIfEnabled()
         }
     }
 
@@ -166,7 +185,7 @@ class PeerNetworkController(
     }
 
     fun setAutoSyncEnabled(enabled: Boolean) {
-        _state.update { it.copy(autoSyncEnabled = enabled) }
+        setPeerSyncEnabled(enabled)
     }
 
     fun disconnectPeer() {
@@ -261,7 +280,7 @@ class PeerNetworkController(
                     useRemoteAi = false,
                     lastPingLatencyMs = null,
                     scanStatusMessage = null,
-                    error = "Could not connect to $host:$targetPort (${error.message ?: "Ensure Local Peer Server is enabled on peer"})"
+                    error = "Could not connect to $host:$targetPort (${error.message ?: "Ensure Auto-Sync & Peer Server is enabled on peer"})"
                 )
             }
         }
@@ -397,7 +416,7 @@ class PeerNetworkController(
         val statusMsg = if (discovered.isNotEmpty()) {
             "Found ${discovered.size} nearby device(s) on ${subnetPrefix}0/24"
         } else {
-            "No peers found on ${subnetPrefix}0/24 — ensure Local Peer Server is ON on the other device"
+            "No peers found on ${subnetPrefix}0/24 — ensure Auto-Sync & Peer Server is ON on the other device"
         }
 
         _state.update {

@@ -27,6 +27,7 @@ import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
 import com.bhaskar.tangle.domain.network.PeerNetworkController
 import com.bhaskar.tangle.domain.network.PeerNodeInfo
+import com.bhaskar.tangle.domain.network.PeerServerBridge
 import com.bhaskar.tangle.domain.network.PeerSyncEngine
 import com.bhaskar.tangle.domain.network.SyncMergeResponse
 import com.bhaskar.tangle.domain.network.SyncPayload
@@ -39,6 +40,7 @@ import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -497,5 +499,78 @@ class PeerSyncAndMeshTest {
         val normalizedIphone = discovered.first { it.deviceId == "iphone-device-id" }
         assertEquals("192.168.1.77", normalizedIphone.ipAddress)
         assertEquals(discovered, controller.state.value.discoveredPeers)
+    }
+
+    @Test
+    fun peerSyncToggleCouplesLocalServerAndAutoSync(): Unit = runBlocking {
+        val localNode = PeerNodeInfo(
+            deviceId = "self-device-id",
+            deviceName = "Pixel 9 Pro",
+            platform = "Android",
+            ipAddress = "192.168.1.18",
+            port = 8462,
+            isHostingAi = false,
+            reasoningReady = false,
+            actionReady = false,
+            embeddingReady = false,
+            itemCount = 0,
+            spaceCount = 0
+        )
+        var shouldStartSucceed = true
+        val fakeBridge = object : PeerServerBridge {
+            override var isRunning: Boolean = false
+            override var activePort: Int = 8462
+            override var isHostingAiEnabled: Boolean = false
+            override suspend fun buildLocalNodeInfo(): PeerNodeInfo = localNode.copy(port = activePort)
+            override fun start(port: Int): Boolean {
+                if (!shouldStartSucceed) return false
+                activePort = port
+                isRunning = true
+                return true
+            }
+            override fun stop() {
+                isRunning = false
+            }
+        }
+        val fakeTransport = object : PeerNetworkTransport {
+            override suspend fun getPeerInfo(host: String, port: Int): PeerNodeInfo = localNode
+            override suspend fun generateAi(host: String, port: Int, request: LanGenerateRequest): LanGenerateResponse =
+                error("Not used")
+            override suspend fun embedAi(host: String, port: Int, request: LanEmbedRequest): LanEmbedResponse =
+                error("Not used")
+            override suspend fun fetchSnapshot(host: String, port: Int): SyncPayload = SyncPayload()
+            override suspend fun pushMerge(host: String, port: Int, payload: SyncPayload): SyncMergeResponse =
+                SyncMergeResponse(0, 0, 0, 0, 0)
+            override suspend fun downloadSharedFile(host: String, port: Int, fileName: String): ByteArray? = null
+        }
+
+        val controller = PeerNetworkController(
+            serverBridge = fakeBridge,
+            transport = fakeTransport,
+            initialLocalNode = localNode
+        )
+
+        // Default state starts stopped with auto-sync off
+        assertFalse(controller.state.value.serverRunning)
+        assertFalse(controller.state.value.autoSyncEnabled)
+
+        // Enabling peer sync starts server and enables auto-sync together
+        controller.setPeerSyncEnabled(true)
+        assertTrue(fakeBridge.isRunning)
+        assertTrue(controller.state.value.serverRunning)
+        assertTrue(controller.state.value.autoSyncEnabled)
+
+        // Disabling stops server and turns off auto-sync together
+        controller.setPeerSyncEnabled(false)
+        assertFalse(fakeBridge.isRunning)
+        assertFalse(controller.state.value.serverRunning)
+        assertFalse(controller.state.value.autoSyncEnabled)
+
+        // Failed server bind keeps both flags off and surfaces error
+        shouldStartSucceed = false
+        controller.setPeerSyncEnabled(true)
+        assertFalse(controller.state.value.serverRunning)
+        assertFalse(controller.state.value.autoSyncEnabled)
+        assertNotNull(controller.state.value.error)
     }
 }

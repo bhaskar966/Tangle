@@ -308,14 +308,12 @@ fun ModelSettingsSheetContent(
 @Composable
 fun PeerMeshSheet(
     peerState: PeerNetworkState,
-    onTogglePeerServer: (Boolean) -> Unit,
-    onToggleHostAi: (Boolean) -> Unit,
+    onTogglePeerSync: (Boolean) -> Unit,
+    onDisconnectPeer: () -> Unit = {},
     onUpdateRemoteIp: (String) -> Unit,
     onConnectPeer: () -> Unit,
     onScanPeers: () -> Unit,
     onSelectDiscoveredPeer: (PeerNodeInfo) -> Unit,
-    onToggleUseRemoteAi: (Boolean) -> Unit,
-    onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onDismiss: () -> Unit,
     remoteIpText: String = peerState.remoteHostIp,
@@ -334,14 +332,12 @@ fun PeerMeshSheet(
     ) {
         PeerMeshSheetContent(
             peerState = peerState,
-            onTogglePeerServer = onTogglePeerServer,
-            onToggleHostAi = onToggleHostAi,
+            onTogglePeerSync = onTogglePeerSync,
+            onDisconnectPeer = onDisconnectPeer,
             onUpdateRemoteIp = onUpdateRemoteIp,
             onConnectPeer = onConnectPeer,
             onScanPeers = onScanPeers,
             onSelectDiscoveredPeer = onSelectDiscoveredPeer,
-            onToggleUseRemoteAi = onToggleUseRemoteAi,
-            onToggleAutoSync = onToggleAutoSync,
             onSyncNow = onSyncNow,
             onDismiss = onDismiss,
             remoteIpText = remoteIpText,
@@ -354,14 +350,12 @@ fun PeerMeshSheet(
 @Composable
 fun PeerMeshSheetContent(
     peerState: PeerNetworkState,
-    onTogglePeerServer: (Boolean) -> Unit,
-    onToggleHostAi: (Boolean) -> Unit,
+    onTogglePeerSync: (Boolean) -> Unit,
+    onDisconnectPeer: () -> Unit = {},
     onUpdateRemoteIp: (String) -> Unit,
     onConnectPeer: () -> Unit,
     onScanPeers: () -> Unit,
     onSelectDiscoveredPeer: (PeerNodeInfo) -> Unit,
-    onToggleUseRemoteAi: (Boolean) -> Unit,
-    onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onDismiss: () -> Unit,
     remoteIpText: String = peerState.remoteHostIp,
@@ -423,187 +417,310 @@ fun PeerMeshSheetContent(
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Connected Peer Status Card
             val connectedPeer = peerState.connectedPeer
+            val isPeerSyncActive = peerState.serverRunning && peerState.autoSyncEnabled
+            val heroActive = isPeerSyncActive || connectedPeer != null
             val cardShape = RoundedCornerShape(16.dp)
-            if (connectedPeer != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(TangleTheme.colors.success.copy(alpha = 0.10f))
-                        .border(0.5.dp, TangleTheme.colors.success.copy(alpha = 0.35f), cardShape)
-                        .padding(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val latencyLabel = peerState.lastPingLatencyMs?.let { "${it}ms" } ?: stringResource(Res.string.peer_online_label)
-                        Text(
-                            text = stringResource(Res.string.peer_synced_with_format, connectedPeer.deviceName, connectedPeer.platform, latencyLabel),
-                            style = TangleTheme.typography.title,
-                            color = TangleTheme.colors.ink
-                        )
-                        val aiHostText = if (connectedPeer.isHostingAi) stringResource(Res.string.peer_ai_ready) else stringResource(Res.string.peer_ai_no)
-                        Text(
-                            text = stringResource(Res.string.peer_space_item_count_format, connectedPeer.spaceCount, connectedPeer.itemCount, aiHostText),
-                            style = TangleTheme.typography.caption,
-                            color = TangleTheme.colors.ink2
-                        )
-                    }
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(TangleTheme.colors.surfaceSunken)
-                        .padding(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(Res.string.peer_sync_title),
-                            style = TangleTheme.typography.title,
-                            color = TangleTheme.colors.ink
-                        )
-                        Text(
-                            text = if (peerState.isScanningPeers) {
-                                stringResource(Res.string.peer_scanning_wifi)
-                            } else {
-                                stringResource(Res.string.peer_auto_sync_active)
-                            },
-                            style = TangleTheme.typography.caption,
-                            color = TangleTheme.colors.ink2
-                        )
-                    }
-                }
-            }
 
-            // 2. Auto-Sync & Quick Sync Controls
+            // 1. Combined Local Peer Server & Auto-Sync Hero Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(TangleTheme.colors.surfaceSunken)
+                    .background(
+                        if (heroActive) TangleTheme.colors.success.copy(alpha = 0.08f)
+                        else TangleTheme.colors.surfaceSunken
+                    )
+                    .border(
+                        width = 0.5.dp,
+                        color = if (heroActive) TangleTheme.colors.success.copy(alpha = 0.30f)
+                        else TangleTheme.colors.hairline,
+                        shape = cardShape
+                    )
                     .padding(14.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val peerCanHostAi = connectedPeer?.isHostingAi == true
-                    if (peerCanHostAi) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(Res.string.peer_use_remote_ai_title),
-                                    style = TangleTheme.typography.title,
-                                    color = TangleTheme.colors.ink
-                                )
-                                Text(
-                                    text = stringResource(Res.string.peer_use_remote_ai_desc, connectedPeer.deviceName),
-                                    style = TangleTheme.typography.caption,
-                                    color = TangleTheme.colors.ink2
-                                )
-                            }
-                            Switch(
-                                checked = peerState.useRemoteAi,
-                                onCheckedChange = onToggleUseRemoteAi
-                            )
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
-                    }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isPeerSyncActive) TangleTheme.colors.success
+                                            else TangleTheme.colors.ink3
+                                        )
+                                )
+                                Text(
+                                    text = stringResource(Res.string.peer_sync_master_title),
+                                    style = TangleTheme.typography.title,
+                                    color = TangleTheme.colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(TangleTheme.colors.surface)
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = if (isPeerSyncActive) TangleTheme.colors.success.copy(alpha = 0.35f)
+                                            else TangleTheme.colors.hairline,
+                                            shape = CircleShape
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (isPeerSyncActive) Res.string.peer_server_badge_live
+                                            else Res.string.peer_server_badge_off
+                                        ),
+                                        style = TangleTheme.typography.diag,
+                                        color = if (isPeerSyncActive) TangleTheme.colors.success
+                                        else TangleTheme.colors.ink3
+                                    )
+                                }
+                            }
                             Text(
-                                text = stringResource(Res.string.peer_auto_sync_title),
-                                style = TangleTheme.typography.title,
-                                color = TangleTheme.colors.ink
-                            )
-                            Text(
-                                text = peerState.lastSyncSummary
-                                    ?: stringResource(Res.string.peer_auto_sync_desc),
+                                text = stringResource(
+                                    if (isPeerSyncActive) Res.string.peer_sync_master_desc_on
+                                    else Res.string.peer_sync_master_desc_off
+                                ),
                                 style = TangleTheme.typography.caption,
                                 color = TangleTheme.colors.ink2
                             )
                         }
                         Switch(
-                            checked = peerState.autoSyncEnabled,
-                            onCheckedChange = onToggleAutoSync
+                            checked = isPeerSyncActive,
+                            onCheckedChange = onTogglePeerSync
                         )
                     }
 
+                    // Local device LAN endpoint strip
+                    val endpointShape = RoundedCornerShape(10.dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(endpointShape)
+                            .background(TangleTheme.colors.surface)
+                            .border(0.5.dp, TangleTheme.colors.hairline, endpointShape)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val syncStatusText = when {
-                            peerState.isSyncing -> stringResource(Res.string.peer_syncing_with_peer)
-                            !peerState.error.isNullOrBlank() -> peerState.error
-                            !peerState.lastSyncSummary.isNullOrBlank() -> peerState.lastSyncSummary
-                            else -> stringResource(Res.string.peer_ready_sync)
-                        }
-                        Text(
-                            text = syncStatusText,
-                            style = TangleTheme.typography.caption,
-                            color = if (!peerState.error.isNullOrBlank()) TangleTheme.colors.danger else TangleTheme.colors.ink2,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = onSyncNow,
-                            enabled = !peerState.isSyncing && (connectedPeer != null || remoteIpText.isNotBlank()),
-                            shape = CircleShape
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = TangleIcons.Wifi,
+                                contentDescription = null,
+                                tint = if (peerState.serverRunning) TangleTheme.colors.success else TangleTheme.colors.ink3,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                text = if (peerState.isSyncing) stringResource(Res.string.peer_syncing_action) else stringResource(Res.string.peer_sync_now),
-                                style = TangleTheme.typography.label
+                                text = "${peerState.localNode.deviceName} · ${peerState.localNode.platform}",
+                                style = TangleTheme.typography.caption,
+                                color = TangleTheme.colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Text(
+                            text = "${peerState.localNode.ipAddress}:${peerState.localNode.port}",
+                            style = TangleTheme.typography.diag,
+                            color = if (peerState.serverRunning) TangleTheme.colors.success else TangleTheme.colors.ink3,
+                            maxLines = 1
+                        )
+                    }
+
+                    if (connectedPeer != null) {
+                        HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${connectedPeer.deviceName} (${connectedPeer.platform})",
+                                        style = TangleTheme.typography.title,
+                                        color = TangleTheme.colors.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    val latencyLabel = peerState.lastPingLatencyMs?.let { "${it}ms" }
+                                        ?: stringResource(Res.string.peer_online_label)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(TangleTheme.colors.surface)
+                                            .border(
+                                                width = 0.5.dp,
+                                                color = TangleTheme.colors.success.copy(alpha = 0.35f),
+                                                shape = CircleShape
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = latencyLabel,
+                                            style = TangleTheme.typography.diag,
+                                            color = TangleTheme.colors.success
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(
+                                        Res.string.peer_connected_counts_format,
+                                        connectedPeer.spaceCount,
+                                        connectedPeer.itemCount
+                                    ),
+                                    style = TangleTheme.typography.caption,
+                                    color = TangleTheme.colors.ink2
+                                )
+                            }
+                            Text(
+                                text = stringResource(Res.string.peer_disconnect_action),
+                                style = TangleTheme.typography.caption,
+                                color = TangleTheme.colors.ink3,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onDisconnectPeer() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val syncStatusText = when {
+                                peerState.isSyncing -> stringResource(Res.string.peer_syncing_with_peer)
+                                !peerState.error.isNullOrBlank() -> peerState.error
+                                !peerState.lastSyncSummary.isNullOrBlank() -> peerState.lastSyncSummary
+                                else -> stringResource(Res.string.peer_ready_sync)
+                            }
+                            Text(
+                                text = syncStatusText,
+                                style = TangleTheme.typography.caption,
+                                color = if (!peerState.error.isNullOrBlank()) TangleTheme.colors.danger else TangleTheme.colors.ink2,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                            )
+                            Button(
+                                onClick = onSyncNow,
+                                enabled = !peerState.isSyncing,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = if (peerState.isSyncing) stringResource(Res.string.peer_syncing_action) else stringResource(Res.string.peer_sync_now),
+                                    style = TangleTheme.typography.label
+                                )
+                            }
+                        }
+                    } else if (!peerState.error.isNullOrBlank()) {
+                        Text(
+                            text = peerState.error,
+                            style = TangleTheme.typography.caption,
+                            color = TangleTheme.colors.danger
+                        )
                     }
                 }
             }
 
-            // 3. Nearby Devices Discovery
+            // 2. Nearby Devices Discovery
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(Res.string.peer_nearby_devices),
-                        style = TangleTheme.typography.title,
-                        color = TangleTheme.colors.ink
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.peer_nearby_devices),
+                            style = TangleTheme.typography.title,
+                            color = TangleTheme.colors.ink
+                        )
+                        if (peerState.discoveredPeers.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(TangleTheme.colors.surfaceSunken)
+                                    .border(0.5.dp, TangleTheme.colors.hairline, CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${peerState.discoveredPeers.size}",
+                                    style = TangleTheme.typography.diag,
+                                    color = TangleTheme.colors.ink2
+                                )
+                            }
+                        }
+                    }
                     OutlinedButton(
                         onClick = onScanPeers,
                         enabled = !peerState.isScanningPeers,
                         shape = CircleShape
                     ) {
                         Text(
-                            text = if (peerState.isScanningPeers) stringResource(Res.string.peer_syncing_action) else stringResource(Res.string.peer_scan_wifi),
+                            text = if (peerState.isScanningPeers) stringResource(Res.string.peer_scanning_action) else stringResource(Res.string.peer_scan_wifi),
                             style = TangleTheme.typography.label
                         )
                     }
                 }
 
+                if (!peerState.scanStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = peerState.scanStatusMessage,
+                        style = TangleTheme.typography.caption,
+                        color = TangleTheme.colors.ink2
+                    )
+                }
+
                 if (peerState.discoveredPeers.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         peerState.discoveredPeers.forEach { peer ->
+                            val isConnectedToThis = connectedPeer?.deviceId == peer.deviceId
+                            val peerCardShape = RoundedCornerShape(14.dp)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(peerCardShape)
                                     .background(TangleTheme.colors.surfaceSunken)
-                                    .border(0.5.dp, TangleTheme.colors.hairline, RoundedCornerShape(14.dp))
-                                    .clickable {
+                                    .border(
+                                        width = 0.5.dp,
+                                        color = if (isConnectedToThis) TangleTheme.colors.success.copy(alpha = 0.35f)
+                                        else TangleTheme.colors.hairline,
+                                        shape = peerCardShape
+                                    )
+                                    .clickable(enabled = !isConnectedToThis) {
                                         onUpdateRemoteIp("${peer.ipAddress}:${peer.port}")
                                         onSelectDiscoveredPeer(peer)
                                     }
@@ -614,32 +731,72 @@ fun PeerMeshSheetContent(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
                                         Text(
                                             text = "${peer.deviceName} (${peer.platform})",
                                             style = TangleTheme.typography.title,
-                                            color = TangleTheme.colors.ink
+                                            color = TangleTheme.colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        val aiBadge = if (peer.isHostingAi) stringResource(Res.string.peer_sharing_ai_badge) else stringResource(Res.string.peer_sync_peer_badge)
                                         Text(
-                                            text = stringResource(Res.string.peer_peer_card_desc_format, peer.ipAddress, peer.port, aiBadge, peer.spaceCount, peer.itemCount),
+                                            text = stringResource(
+                                                Res.string.peer_discovered_meta_format,
+                                                peer.ipAddress,
+                                                peer.port,
+                                                peer.spaceCount,
+                                                peer.itemCount
+                                            ),
                                             style = TangleTheme.typography.caption,
                                             color = TangleTheme.colors.ink2
                                         )
                                     }
-                                    Text(
-                                        text = stringResource(Res.string.peer_connect_action),
-                                        style = TangleTheme.typography.label,
-                                        color = TangleTheme.colors.ink
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(TangleTheme.colors.surface)
+                                            .border(
+                                                width = 0.5.dp,
+                                                color = if (isConnectedToThis) TangleTheme.colors.success.copy(alpha = 0.35f)
+                                                else TangleTheme.colors.hairline,
+                                                shape = CircleShape
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                if (isConnectedToThis) Res.string.peer_connected_badge
+                                                else Res.string.peer_connect_action
+                                            ),
+                                            style = TangleTheme.typography.label,
+                                            color = if (isConnectedToThis) TangleTheme.colors.success else TangleTheme.colors.ink
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                } else if (!peerState.isScanningPeers && connectedPeer == null && peerState.scanStatusMessage.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(TangleTheme.colors.surfaceSunken)
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.peer_nearby_empty_hint),
+                            style = TangleTheme.typography.caption,
+                            color = TangleTheme.colors.ink2
+                        )
+                    }
                 }
             }
 
-            // 4. Advanced Network Disclosure
+            // 3. Manual IP Connection Disclosure
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -655,7 +812,7 @@ fun PeerMeshSheetContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (showAdvanced) stringResource(Res.string.peer_advanced_title_expanded) else stringResource(Res.string.peer_advanced_title_collapsed),
+                            text = stringResource(Res.string.peer_manual_connect_toggle),
                             style = TangleTheme.typography.title,
                             color = TangleTheme.colors.ink
                         )
@@ -674,81 +831,6 @@ fun PeerMeshSheetContent(
                         HorizontalDivider(thickness = 0.5.dp, color = TangleTheme.colors.hairline)
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = "${peerState.localNode.deviceName} · ${peerState.localNode.platform}",
-                                style = TangleTheme.typography.title,
-                                color = TangleTheme.colors.ink
-                            )
-                            Text(
-                                text = stringResource(Res.string.peer_lan_endpoint_format, peerState.localNode.ipAddress, peerState.localNode.port),
-                                style = TangleTheme.typography.diag,
-                                color = TangleTheme.colors.ink2
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(Res.string.peer_server_port_title_format, peerState.localNode.port),
-                                    style = TangleTheme.typography.label,
-                                    color = TangleTheme.colors.ink
-                                )
-                                Text(
-                                    text = if (peerState.serverRunning) {
-                                        stringResource(Res.string.peer_server_listening_format, peerState.localNode.ipAddress, peerState.localNode.port)
-                                    } else {
-                                        stringResource(Res.string.peer_server_allow_desc)
-                                    },
-                                    style = TangleTheme.typography.caption,
-                                    color = if (peerState.serverRunning) TangleTheme.colors.success else TangleTheme.colors.ink2
-                                )
-                            }
-                            Switch(
-                                checked = peerState.serverRunning,
-                                onCheckedChange = onTogglePeerServer
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(Res.string.peer_share_ai_title),
-                                    style = TangleTheme.typography.label,
-                                    color = TangleTheme.colors.ink
-                                )
-                                Text(
-                                    text = stringResource(Res.string.peer_share_ai_desc),
-                                    style = TangleTheme.typography.caption,
-                                    color = TangleTheme.colors.ink2
-                                )
-                            }
-                            Switch(
-                                checked = peerState.isHostingAiEnabled,
-                                onCheckedChange = onToggleHostAi
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = stringResource(Res.string.peer_manual_ip_title),
-                            style = TangleTheme.typography.label,
-                            color = TangleTheme.colors.ink2
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -773,20 +855,6 @@ fun PeerMeshSheetContent(
                                     style = TangleTheme.typography.label
                                 )
                             }
-                        }
-
-                        val discoveryFeedback = peerState.error ?: peerState.scanStatusMessage
-                        if (!discoveryFeedback.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = discoveryFeedback,
-                                style = TangleTheme.typography.caption,
-                                color = if (!peerState.error.isNullOrBlank()) {
-                                    TangleTheme.colors.danger
-                                } else {
-                                    TangleTheme.colors.ink3
-                                }
-                            )
                         }
                     }
                 }
@@ -1132,10 +1200,31 @@ fun ModelSettingsDialogDarkPreview() {
 @Preview
 @Composable
 fun PeerMeshSheetPreview() {
+    val samplePeer = PeerNodeInfo(
+        deviceId = "peer-mac",
+        deviceName = "Bhaskar's MacBook",
+        platform = "Desktop",
+        ipAddress = "192.168.1.42",
+        port = 8462,
+        isHostingAi = false,
+        reasoningReady = false,
+        actionReady = false,
+        embeddingReady = false,
+        itemCount = 24,
+        spaceCount = 5
+    )
     val samplePeerState = PeerNetworkState(
         serverRunning = true,
-        isHostingAiEnabled = true,
-        localNode = PeerNetworkController.defaultLocalNodeInfo()
+        autoSyncEnabled = true,
+        localNode = PeerNetworkController.defaultLocalNodeInfo().copy(
+            deviceName = "Pixel 9 Pro",
+            platform = "Android",
+            ipAddress = "192.168.1.18"
+        ),
+        connectedPeer = samplePeer,
+        discoveredPeers = listOf(samplePeer),
+        lastPingLatencyMs = 12L,
+        lastSyncSummary = "Synced 5 Spaces, 24 Items"
     )
     TangleTheme(darkTheme = false) {
         Surface(
@@ -1144,14 +1233,12 @@ fun PeerMeshSheetPreview() {
         ) {
             PeerMeshSheetContent(
                 peerState = samplePeerState,
-                onTogglePeerServer = {},
-                onToggleHostAi = {},
+                onTogglePeerSync = {},
+                onDisconnectPeer = {},
                 onUpdateRemoteIp = {},
                 onConnectPeer = {},
                 onScanPeers = {},
                 onSelectDiscoveredPeer = {},
-                onToggleUseRemoteAi = {},
-                onToggleAutoSync = {},
                 onSyncNow = {},
                 onDismiss = {}
             )
@@ -1164,6 +1251,7 @@ fun PeerMeshSheetPreview() {
 fun PeerMeshSheetDarkPreview() {
     val samplePeerState = PeerNetworkState(
         serverRunning = false,
+        autoSyncEnabled = false,
         localNode = PeerNetworkController.defaultLocalNodeInfo()
     )
     TangleTheme(darkTheme = true) {
@@ -1173,16 +1261,15 @@ fun PeerMeshSheetDarkPreview() {
         ) {
             PeerMeshSheetContent(
                 peerState = samplePeerState,
-                onTogglePeerServer = {},
-                onToggleHostAi = {},
+                onTogglePeerSync = {},
+                onDisconnectPeer = {},
                 onUpdateRemoteIp = {},
                 onConnectPeer = {},
                 onScanPeers = {},
                 onSelectDiscoveredPeer = {},
-                onToggleUseRemoteAi = {},
-                onToggleAutoSync = {},
                 onSyncNow = {},
-                onDismiss = {}
+                onDismiss = {},
+                showAdvanced = true
             )
         }
     }

@@ -31,7 +31,10 @@ erDiagram
 
 Domain contracts: `ItemRepository`, `SpaceRepository`, `ChatRepository`, `VectorStoreRepository`.
 
-## Peer mesh (LAN, no cloud)
+## Peer mesh (LAN, no cloud) — WIP
+
+> [!WARNING]
+> **WIP:** Peer Mesh is currently a work in progress and its top-bar UI launcher button is hidden behind `PeerNetworkConstants.SHOW_PEER_MESH_UI = false`. The underlying server, sync engine, and `PeerMeshSheet` remain in the codebase.
 
 Every device can be **server and client**. `TanglePeerServer` (Ktor CIO, port `8462`, in `commonMain`) exposes routes defined in `PeerNetworkConstants`:
 
@@ -54,7 +57,7 @@ sequenceDiagram
 
 | Class | Role |
 |---|---|
-| `PeerNetworkController` | UI-facing state: start/stop server, host AI, connect, `syncWithConnectedPeer`, `triggerAutoSyncIfEnabled`, `scanForNearbyPeers` (private `/24` scan, bounded concurrency, short timeout) |
+| `PeerNetworkController` | UI-facing state: coupled `setPeerSyncEnabled` (local server + auto-sync), start/stop server, connect, `syncWithConnectedPeer`, `triggerAutoSyncIfEnabled`, `scanForNearbyPeers` (private `/24` scan, bounded concurrency, short timeout) |
 | `PeerSyncEngine` | `buildLocalSnapshot` / `mergeSnapshot`; syncs Spaces, Items, embeddings, chat; pulls missing files into shared storage |
 | `PeerNetworkTransport` / `KtorPeerNetworkTransport` | Interface + Ktor impl, so the engine is testable |
 | `PeerServerBridge` | Lets DI/UI control the server without depending on its concrete class |

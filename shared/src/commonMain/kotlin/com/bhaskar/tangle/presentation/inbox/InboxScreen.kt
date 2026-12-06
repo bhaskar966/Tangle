@@ -50,6 +50,7 @@ import com.bhaskar.tangle.domain.model.Item
 import com.bhaskar.tangle.domain.model.ItemId
 import com.bhaskar.tangle.domain.model.Space
 import com.bhaskar.tangle.domain.model.SpaceId
+import com.bhaskar.tangle.domain.network.PeerNetworkConstants
 import com.bhaskar.tangle.domain.usecase.ClusteringProgress
 import com.bhaskar.tangle.presentation.components.CircleIconButton
 import com.bhaskar.tangle.presentation.components.Composer
@@ -144,11 +145,13 @@ fun InboxScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircleIconButton(
-                    icon = TangleIcons.Wifi,
-                    contentDescription = stringResource(Res.string.peer_mesh_title),
-                    onClick = onOpenPeerMesh
-                )
+                if (PeerNetworkConstants.SHOW_PEER_MESH_UI) {
+                    CircleIconButton(
+                        icon = TangleIcons.Wifi,
+                        contentDescription = stringResource(Res.string.peer_mesh_title),
+                        onClick = onOpenPeerMesh
+                    )
+                }
                 CircleIconButton(
                     icon = TangleIcons.Cpu,
                     contentDescription = stringResource(Res.string.models_title),

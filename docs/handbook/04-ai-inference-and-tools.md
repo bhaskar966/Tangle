@@ -72,7 +72,8 @@ Sub-1B / 2B quantized models break JSON schemas and brackets. So: **constrained 
 - **Why this approach:** Loading Embedding + Reasoning + Action models together can exceed mobile RAM and get the app killed by the OS.
 - **Instead of…:** Keeping all three models warm in memory.
 
-### Peer-first routing (`CompositeInferenceClient`)
+### Peer-first routing (`CompositeInferenceClient`) *(WIP)*
+- **Status:** Peer AI sharing is currently WIP and not exposed in the UI; `CompositeInferenceClient` falls back directly to on-device AI.
 - **What it does:** Uses a connected peer device's AI if enabled, and silently falls back to on-device AI.
 - **How it works:** `tryRemoteGenerate` calls the peer's `/api/v1/ai/generate`; if off, unreachable, or failing, `localClient` runs it and updates `InferenceTelemetryState`.
 - **Why this approach:** A laptop on home Wi-Fi can do the heavy thinking for a phone, with zero single point of failure if the laptop sleeps.

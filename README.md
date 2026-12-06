@@ -34,7 +34,7 @@ flowchart LR
 | **Instant search & Priority cards** | Search across titles, captions, file text, Spaces, and clues; time-sensitive items surface in Inbox | Booking codes, dates, amounts, and links highlight automatically |
 | **Smart Action chips** | One-tap shortcuts extracted from your Space items | Copy PNR, sum expenses, set reminder, open link |
 | **Works with zero downloads** | Built-in deterministic fallbacks mean every feature works even without downloaded AI weights | Load the 8-item sample dataset on first launch |
-| **Optional Wi-Fi Peer Mesh** | Sync Spaces across your own devices over local Wi-Fi and optionally share AI inference from a desktop | Let your laptop handle heavy AI tasks for your phone at home |
+| **Optional Wi-Fi Peer Mesh** *(WIP)* | Sync Spaces & Items across your own devices over local Wi-Fi *(currently hidden in UI while under development)* | Sync notes and Spaces between phone and desktop at home |
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
 - **On-device by default:** Your notes, files, embeddings, and AI inference stay on your device. No cloud accounts or remote servers are used.
 - **Link previews:** When you save a web URL, Tangle fetches that page directly to extract its readable title and text.
 - **Optional model downloads:** On-device AI models are downloaded once only if you choose to enable them.
-- **Local-only Peer Mesh:** Device-to-device sync and shared AI run strictly over your own Wi-Fi network and only when explicitly enabled.
+- **Local-only Peer Mesh** *(WIP)*: Device-to-device sync runs strictly over your own Wi-Fi network when explicitly enabled *(UI entry point is currently hidden while under development)*.
 
 ---
 
@@ -84,7 +84,7 @@ Open `iosApp/iosApp.xcodeproj` in **Xcode** and run on a Simulator or physical d
 1. Launch Tangle and tap **Load sample items (8)** on the **Inbox** screen (works immediately with zero model downloads).
 2. Add your own text note, web link, screenshot, PDF, or spreadsheet.
 3. Switch to **Spaces**, tap **Why** on any item to view grouping clues, or open **Chat** to ask questions grounded in your notes.
-4. *(Optional)* Open **AI Models** in the top bar to download on-device Gemma models, or **Peer Mesh** to sync with another device on your Wi-Fi.
+4. *(Optional)* Open **AI Models** in the top bar to download on-device Gemma models. *(Peer Mesh Wi-Fi sync is currently WIP and hidden in the UI.)*
 
 ---
 
@@ -109,7 +109,7 @@ Exact pinned versions live in [`gradle/libs.versions.toml`](gradle/libs.versions
 | **Multiplatform & UI** | Kotlin Multiplatform, Compose Multiplatform, Material 3, AndroidX Lifecycle ViewModel Compose |
 | **On-Device AI** | Google LiteRT-LM (`litertlm-android`, `litertlm-jvm`, `CLiteRTLM.xcframework`) |
 | **Persistence** | Jetpack Room KMP, Bundled SQLite (`sqlite-bundled`), KSP |
-| **Networking & LAN Mesh** | Ktor Client (OkHttp on Android/JVM, Darwin on iOS), Ktor CIO Server, Content Negotiation |
+| **Networking & LAN Mesh** *(WIP)* | Ktor Client (OkHttp on Android/JVM, Darwin on iOS), Ktor CIO Server, Content Negotiation |
 | **Serialization & Async** | `kotlinx-serialization-json`, `kotlinx-coroutines`, `kotlinx-datetime` |
 | **Document & Web Parsing** | Ksoup (HTML parsing), Apache PDFBox / PDFBox-Android / Apple PDFKit, Google ML Kit & Apple Vision (OCR) |
 | **DI, Files & Background** | Koin (`koin-core`, `koin-compose-viewmodel`), FileKit, AndroidX WorkManager |

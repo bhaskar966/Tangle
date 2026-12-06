@@ -12,14 +12,14 @@ flowchart LR
     NH --> Search[SearchScreen]
     NH --> SD[SpaceDetailScreen]
     NH --> Chat[ChatScreen]
-    App --> Overlays["AppGlobalOverlays<br/>(ClusterExplainSheet, ModelSettingsSheet, PeerMeshSheet)"]
+    App --> Overlays["AppGlobalOverlays<br/>(ClusterExplainSheet, ModelSettingsSheet, PeerMeshSheet [WIP])"]
 ```
 
 `MediaPreviewSheet` (also wrapped by `MediaPreviewDialog`) is opened directly from feature screens (`Inbox`, `SpaceDetail`, `Chat`).
 
 | Feature package | ViewModel | Responsibility |
 |---|---|---|
-| `app` | `AppViewModel` | Cross-cutting: navigation (`TopLevelBackStack<Screen>` via `AppState.backStack` and `NavigateTopLevel`/`NavigateTo`/`NavigateBack`), model download/backends & custom URLs, peer mesh sheet & drafts, file/clipboard ingestion (`IngestPickedFiles`, `handleClipboardShortcutPaste`), toasts, `explainingItemId` |
+| `app` | `AppViewModel` | Cross-cutting: navigation (`TopLevelBackStack<Screen>` via `AppState.backStack` and `NavigateTopLevel`/`NavigateTo`/`NavigateBack`), model download/backends & custom URLs, peer mesh sheet & drafts *(WIP, hidden via `PeerNetworkConstants.SHOW_PEER_MESH_UI`)*, file/clipboard ingestion (`IngestPickedFiles`, `handleClipboardShortcutPaste`), toasts, `explainingItemId` |
 | `inbox` | `InboxViewModel` | Observe items+spaces, filters, add note, seed demo data, `ReclusterAll`, caption/move/split/delete |
 | `spaces` | `SpacesViewModel`, `SpaceDetailViewModel` | Space grid; per-Space items, shortcuts (`mergeSpaceItemShortcuts`), move/unsort/split via `OverrideClusterUseCase` |
 | `search` | `SearchViewModel` | Query → `FullDatabaseSearchMatcher`; emits `SearchEffect` |
@@ -71,8 +71,8 @@ Full visual spec: `../ai/design-system.md`.
 
 ### Shared `AppViewModel`
 - **What it does:** Owns app-wide state that doesn't belong to a single screen.
-- **How it works:** Holds the navigation back stack, model downloads/backends, peer mesh sheet, file/clipboard ingestion (`IngestPickedFiles`, `handleClipboardShortcutPaste`), toasts, and `explainingItemId`.
-- **Why this approach:** You can navigate, open the Models & Mesh sheet, or paste a screenshot from *any* screen without duplicating state in 5 ViewModels.
+- **How it works:** Holds the navigation back stack, model downloads/backends, peer mesh sheet *(WIP, hidden via `PeerNetworkConstants.SHOW_PEER_MESH_UI`)*, file/clipboard ingestion (`IngestPickedFiles`, `handleClipboardShortcutPaste`), toasts, and `explainingItemId`.
+- **Why this approach:** You can navigate, open the Models sheet, or paste a screenshot from *any* screen without duplicating state in 5 ViewModels.
 - **Instead of…:** Passing callbacks through every screen or duplicating controllers.
 
 Entry points per platform: `androidApp/MainActivity` (+ `TangleApplication` starts Koin, `ShareIntentHandler` for share sheet), `desktopApp/main.kt`, `iosApp` + `MainViewController`.

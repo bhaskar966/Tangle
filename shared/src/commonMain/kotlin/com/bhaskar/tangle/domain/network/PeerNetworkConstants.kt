@@ -17,6 +17,9 @@ object PeerNetworkConstants {
     const val ROUTE_SYNC_FILE = "/api/v1/sync/file/{fileName}"
     const val ROUTE_SYNC_FILE_PREFIX = "/api/v1/sync/file/"
 
+    // Feature Flags
+    const val SHOW_PEER_MESH_UI = false
+
     // Network Timeouts & Limits
     const val TIMEOUT_PROBE_MS = 1_500L
     const val TIMEOUT_SYNC_MS = 10_000L

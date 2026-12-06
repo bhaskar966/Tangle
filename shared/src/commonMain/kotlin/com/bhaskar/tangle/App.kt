@@ -571,11 +571,11 @@ private fun AppGlobalOverlays(
         }
         PeerMeshSheet(
             peerState = appState.peerState,
-            onTogglePeerServer = { enabled ->
-                appViewModel.handleIntent(AppIntent.TogglePeerServer(enabled))
+            onTogglePeerSync = { enabled ->
+                appViewModel.handleIntent(AppIntent.TogglePeerSync(enabled))
             },
-            onToggleHostAi = { enabled ->
-                appViewModel.handleIntent(AppIntent.ToggleHostAi(enabled))
+            onDisconnectPeer = {
+                appViewModel.handleIntent(AppIntent.DisconnectPeer)
             },
             onUpdateRemoteIp = { ip ->
                 appViewModel.handleIntent(AppIntent.UpdateRemoteIp(ip))
@@ -588,12 +588,6 @@ private fun AppGlobalOverlays(
             },
             onSelectDiscoveredPeer = { peer ->
                 appViewModel.handleIntent(AppIntent.SelectDiscoveredPeer(peer))
-            },
-            onToggleUseRemoteAi = { enabled ->
-                appViewModel.handleIntent(AppIntent.ToggleUseRemoteAi(enabled))
-            },
-            onToggleAutoSync = { enabled ->
-                appViewModel.handleIntent(AppIntent.ToggleAutoSync(enabled))
             },
             onSyncNow = {
                 appViewModel.handleIntent(AppIntent.SyncNow)

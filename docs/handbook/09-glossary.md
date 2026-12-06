@@ -28,7 +28,7 @@ Plain-English definitions for technical terms used across the handbook.
 | **Mutex** | A lock that ensures only one task runs a sensitive section at a time (prevents two models loading into RAM together). | [02](02-capture-and-processing.md), [04](04-ai-inference-and-tools.md) |
 | **Flow / StateFlow** | A live stream of values; when the database changes, the UI updates automatically. | [01](01-architecture-principles.md), [07](07-presentation-and-navigation.md) |
 | **Room** | The SQLite database library used to store items, spaces, embeddings, and chat history on disk. | [06](06-persistence-and-sync.md) |
-| **Peer mesh** | Direct device-to-device connection over local Wi-Fi with no cloud server. | [06](06-persistence-and-sync.md) |
+| **Peer mesh** *(WIP)* | Direct device-to-device connection over local Wi-Fi with no cloud server *(work in progress; currently hidden in UI)*. | [06](06-persistence-and-sync.md) |
 | **Snapshot merge** | Exchanging a summary of all items/spaces between two devices and picking the best version of each. | [06](06-persistence-and-sync.md) |
 | **Idempotent** | Safe to run multiple times without duplicating data or breaking state. | [02](02-capture-and-processing.md), [06](06-persistence-and-sync.md) |
 | **OCR** | Optical Character Recognition: reading text out of an image or screenshot. | [02](02-capture-and-processing.md) |

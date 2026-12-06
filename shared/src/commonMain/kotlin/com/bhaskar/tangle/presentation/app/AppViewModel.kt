@@ -181,15 +181,13 @@ class AppViewModel(
                 }
             }
             AppIntent.DismissPeerMeshSheet -> _state.update { it.copy(showPeerMeshSheet = false) }
-            is AppIntent.TogglePeerServer -> {
+            is AppIntent.TogglePeerSync -> {
                 viewModelScope.launch(Dispatchers.IO) {
-                    peerController.setServerRunning(intent.enabled)
+                    peerController.setPeerSyncEnabled(intent.enabled)
                 }
             }
-            is AppIntent.ToggleHostAi -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    peerController.setHostingAiEnabled(intent.enabled)
-                }
+            AppIntent.DisconnectPeer -> {
+                peerController.disconnectPeer()
             }
             is AppIntent.UpdateRemoteIp -> {
                 _state.update { it.copy(remoteIpDraft = intent.ip) }
@@ -224,17 +222,6 @@ class AppViewModel(
                     peerController.updateRemoteEndpoint(intent.peer.ipAddress, intent.peer.port)
                     peerController.connectToPeer()
                     compositeClient.refreshTelemetry()
-                }
-            }
-            is AppIntent.ToggleUseRemoteAi -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    peerController.setUseRemoteAi(intent.enabled)
-                    compositeClient.refreshTelemetry()
-                }
-            }
-            is AppIntent.ToggleAutoSync -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    peerController.setAutoSyncEnabled(intent.enabled)
                 }
             }
             AppIntent.SyncNow -> {

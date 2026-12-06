@@ -21,7 +21,7 @@ data class PeerNetworkState(
     val localNode: PeerNodeInfo,
     val serverRunning: Boolean = false,
     val isHostingAiEnabled: Boolean = false,
-    val autoSyncEnabled: Boolean = true,
+    val autoSyncEnabled: Boolean = false,
     val connectedPeer: PeerNodeInfo? = null,
     val discoveredPeers: List<PeerNodeInfo> = emptyList(),
     val isScanningPeers: Boolean = false,

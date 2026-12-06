@@ -208,7 +208,7 @@
 
     <!-- Peer Mesh Sheet -->
     <string name="peer_mesh_title">Peer Mesh Network</string>
-    <string name="peer_mesh_subtitle">Local Wi-Fi P2P sync &amp; remote AI offload</string>
+    <string name="peer_mesh_subtitle">Sync spaces &amp; items over local Wi-Fi</string>
     <string name="peer_this_device">This Device</string>
     <string name="peer_share_ai">Share My AI Models with Other Devices</string>
     <string name="peer_host_server">Run Local P2P Server</string>
@@ -269,6 +269,18 @@
     <string name="peer_manual_ip_title">Manual LAN IP Connect</string>
     <string name="peer_manual_ip_label_format">Peer LAN IP (Port %1$d)</string>
     <string name="peer_manual_ip_placeholder">e.g. 192.168.1.42 or 192.168.1.42:8463</string>
+    <string name="peer_sync_master_title">Auto-Sync &amp; Peer Server</string>
+    <string name="peer_sync_master_desc_on">Local server open · Auto-syncing spaces &amp; items over Wi-Fi</string>
+    <string name="peer_sync_master_desc_off">Open local server so nearby devices can connect &amp; auto-sync</string>
+    <string name="peer_server_badge_live">Live</string>
+    <string name="peer_server_badge_off">Off</string>
+    <string name="peer_connected_counts_format">%1$d Spaces · %2$d Items</string>
+    <string name="peer_connected_badge">Connected</string>
+    <string name="peer_disconnect_action">Disconnect</string>
+    <string name="peer_scanning_action">Scanning…</string>
+    <string name="peer_discovered_meta_format">%1$s:%2$d · %3$d Spaces · %4$d Items</string>
+    <string name="peer_nearby_empty_hint">Turn on Auto-Sync &amp; Peer Server on another device on the same Wi-Fi, then tap Scan Wi-Fi.</string>
+    <string name="peer_manual_connect_toggle">Connect manually by IP</string>
 
     <!-- Cluster Explain Sheet -->
     <string name="cluster_explain_title">Cluster Explainability</string>

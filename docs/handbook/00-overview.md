@@ -13,11 +13,11 @@ Targets: Android, iOS, Desktop (JVM), one Kotlin Multiplatform module (`shared`)
 | Auto-clustering | Items land in Spaces automatically | `ClusterItemUseCase` | [03](03-clustering-and-explainability.md) |
 | "Why this Space?" | Sheet with score + matched signals | `ClusterExplanation`, `ClusterExplainViewModel` | [03](03-clustering-and-explainability.md) |
 | Manual override | Move / split / unsort | `OverrideClusterUseCase` | [03](03-clustering-and-explainability.md) |
-| On-device AI | 3 local models, optional peer AI | `CompositeInferenceClient`, `*InferenceClient` | [04](04-ai-inference-and-tools.md) |
+| On-device AI | 3 local models, optional peer AI *(WIP)* | `CompositeInferenceClient`, `*InferenceClient` | [04](04-ai-inference-and-tools.md) |
 | Scoped chat | Ask a Space (or everything) | `ScopedChatUseCase`, `AnswerFromContextToolImpl` | [05](05-retrieval-chat-search-actions.md) |
 | Search & spotlight | Lexical search, "priority" cards | `FullDatabaseSearchMatcher`, `PrioritySpotlightRanker` | [05](05-retrieval-chat-search-actions.md) |
 | Smart actions | Copy PNR, sum expenses, open link | `SuggestSpaceActionsToolImpl` | [05](05-retrieval-chat-search-actions.md) |
-| Peer mesh | Share AI + sync between devices | `TanglePeerServer`, `PeerSyncEngine`, `PeerNetworkController` | [06](06-persistence-and-sync.md) |
+| Peer mesh *(WIP)* | Local Wi-Fi sync between devices *(hidden in UI)* | `TanglePeerServer`, `PeerSyncEngine`, `PeerNetworkController` | [06](06-persistence-and-sync.md) |
 
 ## End-to-end flow
 

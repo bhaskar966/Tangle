@@ -12,7 +12,7 @@ Names are **classes/functions** (no line numbers) so docs survive refactors. Sou
 | 3 | [Clustering & Explainability](03-clustering-and-explainability.md) | How items are routed into Spaces and why users can trust it |
 | 4 | [AI Inference & Tools](04-ai-inference-and-tools.md) | 3-model cascade, local/peer routing, tool design for tiny LLMs |
 | 5 | [Retrieval, Chat, Search & Actions](05-retrieval-chat-search-actions.md) | Hybrid RAG, lexical search, spotlight, smart actions |
-| 6 | [Persistence & Peer Sync](06-persistence-and-sync.md) | Room, vector store, LAN mesh, merge rules |
+| 6 | [Persistence & Peer Sync](06-persistence-and-sync.md) | Room, vector store, LAN mesh *(WIP)*, merge rules |
 | 7 | [Presentation & Navigation](07-presentation-and-navigation.md) | MVI ViewModels, screens, NavigationCore, theme |
 | 8 | [Testing & Quality](08-testing-and-quality.md) | TDD style, fakes, eval loop, build/run |
 | 9 | [Glossary](09-glossary.md) | Plain-English definitions for technical terms |
