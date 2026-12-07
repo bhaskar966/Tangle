@@ -10,6 +10,8 @@ Android · iOS · Desktop (macOS / Windows / Linux) · Kotlin Multiplatform · L
 
 Important details arrive fragmented across apps: a flight confirmation PDF in email, a hotel receipt screenshot, an `.xlsx` expense sheet, and a quick text note. Traditional note apps force you to sort everything into folders by hand, while cloud AI tools require uploading private files to remote servers without explaining how they organize your data.
 
+<img width="3840" height="2160" alt="TangleThumb" src="https://github.com/user-attachments/assets/73e5643c-0d41-4aff-8939-259e6247c842" />
+
 **Tangle solves this locally on your device:**
 
 ```mermaid
