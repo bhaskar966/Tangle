@@ -93,35 +93,20 @@ Over **80%** of Tangle's codebase (~83.6% of all production LOC) lives in `share
 ## Installation & Running
 
 ### Prerequisites
-- **JDK 21** (if not installed locally, Gradle auto-provisions Azul Zulu 21 via Foojay)
-- **Android Studio** (for Android builds)
-- **Xcode on macOS** (for iOS builds)
+- **Android Studio**
+- **Xcode on macOS** *(for iOS)*
 
-### Desktop (macOS / Windows / Linux)
+### Clone & Run
 
-```bash
-git clone https://github.com/bhaskar966/Tangle.git
-cd Tangle
-./gradlew :desktopApp:run
-```
-
-To package a native installer (`.dmg`, `.msi`, or `.deb`) for your current OS:
-
-```bash
-./gradlew :desktopApp:packageDistributionForCurrentOS
-```
-
-### Android (Android 8.0+ / API 26+)
-
-```bash
-./gradlew :androidApp:assembleDebug
-```
-
-Or open the repository in **Android Studio** and run the `androidApp` configuration on a device or emulator.
-
-### iOS
-
-Open `iosApp/iosApp.xcodeproj` in **Xcode** and run on a Simulator or physical device. During the Gradle build, `:shared:downloadLiteRtLmFramework` automatically downloads and links `CLiteRTLM.xcframework` into Kotlin/Native via `cinterop`—avoiding Xcode SwiftPM package-graph resolution issues (see [`docs/architecture/ios-litertlm-gradle-setup.md`](docs/architecture/ios-litertlm-gradle-setup.md)).
+1. **Clone the repository** in Terminal or directly in Android Studio (**File → New → Project from Version Control**):
+   ```bash
+   git clone https://github.com/bhaskar966/Tangle.git
+   ```
+2. **Open in Android Studio** (select the cloned `Tangle` root folder) and wait for **Gradle sync** to complete.
+3. **Run on your target platform:**
+   - **Android:** Select the `androidApp` run configuration, choose a device or emulator, and click **Run**.
+   - **Desktop:** Select the `desktopApp` run configuration and click **Run**.
+   - **iOS (macOS):** Select and build the `iosApp` run configuration in Android Studio, then open `iosApp/iosApp.xcodeproj` in **Xcode** and click **Run**.
 
 ### Quick First-Run Walkthrough
 1. Launch Tangle and tap **Load sample items (8)** on the **Inbox** screen (works immediately with zero model downloads).
